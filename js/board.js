@@ -18,6 +18,8 @@ PMB.Board = class Board {
     this.character = opts.character || PMB.CHARACTERS[0];
     this.difficulty = opts.difficulty || PMB.DIFFICULTIES.normal;
     this.mode = opts.mode || 'vs'; // vs | arcade | endless | practice
+    // 刷新新行硬币时是否自动触发消除判断（仅无尽模式可开启，其他模式默认关闭）
+    this.autoMatchOnRefresh = Boolean(opts.autoMatchOnRefresh);
     this.audio = opts.audio || null;
     this.callbacks = opts.callbacks || {};
 
@@ -243,10 +245,12 @@ PMB.Board = class Board {
   _insertTopRow(isAttack = false) {
     for (let c = 0; c < PMB.GRID_COLS; c++) {
       let type = this._pickRandomType(!isAttack);
-      // Keep new row from accidentally auto-matching with top neighbor if 2-need
-      const existingTop = this.cols[c][0];
-      if (existingTop && PMB.COINS[type].need === 2 && existingTop.type === type) {
-        type = [1, 10, 100][Math.floor(Math.random() * 3)];
+      // 未开启「刷新自动判消」时，避免新行与原有顶行直接刷出 2 连即消组合
+      if (!this.autoMatchOnRefresh) {
+        const existingTop = this.cols[c][0];
+        if (existingTop && PMB.COINS[type].need === 2 && existingTop.type === type) {
+          type = [1, 10, 100][Math.floor(Math.random() * 3)];
+        }
       }
       const cell = this._makeCell(type, -1);
       this.cols[c].unshift(cell);
@@ -257,8 +261,10 @@ PMB.Board = class Board {
       if (!this.isAI && this.audio) this.audio.playAttack();
       this._spawnPopup(3.5, 2.2, '⚠️ 受到加层攻击!', '#ef4444', 18);
     }
-    // Check if newly inserted row happens to create a match
-    this._checkMatches(null);
+    // 仅当开启「刷新自动判消」开关时，才在刷新新行后自动执行消除判断
+    if (this.autoMatchOnRefresh) {
+      this._checkMatches(null);
+    }
   }
 
   // --- MATCH & CHAIN ENGINE ---

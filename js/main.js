@@ -43,18 +43,43 @@ window.PMB = window.PMB || {};
     DAS_DELAY: 0.135,    // 135ms before auto-slide
     ARR_RATE: 0.052,     // 52ms per column slide
 
+    // 云端交互状态
+    lbCategory: 'overall',
+    lastMatchPayload: null,
+    settingsSyncTimer: null,
+
     // Persistent profile
     save: {
       bestScore: 0,
       maxCombo: 0,
       wins: 0,
+      arcadeClears: 0,
       bgmVol: 0.45,
       sfxVol: 0.75,
       keyPreset: 'qq',
       aimGuide: true,
-      screenShake: true
+      screenShake: true,
+      endlessAutoMatch: false,
+      syncToken: '',
+      playerId: '',
+      nickname: '',
+      favoriteChar: 'mikan',
+      lastSyncedAt: ''
     }
   };
+
+  // 角色小徽章映射与基础转义
+  const CHAR_EMOJI = { mikan: '🍊', lilu: '✨', sota: '🛹', luna: '🍰' };
+  const CHAR_NAME_MAP = { mikan: '小橘', lilu: '莉露', sota: '苍太', luna: '露娜' };
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   // --- DOM REFS ---
   const $ = id => document.getElementById(id);
@@ -64,14 +89,134 @@ window.PMB = window.PMB || {};
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) Object.assign(app.save, JSON.parse(raw));
     } catch (_) {}
+    if (!app.save.syncToken && PMB.Cloud) {
+      app.save.syncToken = PMB.Cloud.generateSyncToken();
+    }
+    if (!app.save.nickname) {
+      const suffix = (app.save.syncToken || '0000').slice(-4);
+      app.save.nickname = `萌将${suffix}`;
+    }
+    if (app.save.favoriteChar && CHAR_NAME_MAP[app.save.favoriteChar]) {
+      app.selectedCharId = app.save.favoriteChar;
+    }
     app.keyPreset = app.save.keyPreset || 'qq';
     app.audio.setVolumes(app.save.bgmVol, app.save.sfxVol);
+    persistSave();
   }
 
   function persistSave() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(app.save));
     } catch (_) {}
+  }
+
+  function getSettingsSnapshot() {
+    return {
+      bgmVol: app.save.bgmVol,
+      sfxVol: app.save.sfxVol,
+      keyPreset: app.save.keyPreset,
+      aimGuide: app.save.aimGuide,
+      screenShake: app.save.screenShake,
+      endlessAutoMatch: Boolean(app.save.endlessAutoMatch)
+    };
+  }
+
+  function applyCloudProfileToLocal(profile) {
+    if (!profile) return;
+    if (profile.id) app.save.playerId = profile.id;
+    if (profile.sync_token) app.save.syncToken = profile.sync_token;
+    if (profile.nickname) app.save.nickname = profile.nickname;
+    if (profile.favorite_char && CHAR_NAME_MAP[profile.favorite_char]) {
+      app.save.favoriteChar = profile.favorite_char;
+      app.selectedCharId = profile.favorite_char;
+    }
+    app.save.bestScore = Math.max(app.save.bestScore || 0, Number(profile.best_score) || 0);
+    app.save.maxCombo = Math.max(app.save.maxCombo || 0, Number(profile.max_combo) || 0);
+    app.save.wins = Math.max(app.save.wins || 0, Number(profile.wins) || 0);
+    app.save.arcadeClears = Math.max(app.save.arcadeClears || 0, Number(profile.arcade_clears) || 0);
+
+    // 若云端包含设置项则同步回本地
+    if (profile.settings && typeof profile.settings === 'object') {
+      const s = profile.settings;
+      if (typeof s.bgmVol === 'number') app.save.bgmVol = s.bgmVol;
+      if (typeof s.sfxVol === 'number') app.save.sfxVol = s.sfxVol;
+      if (s.keyPreset === 'qq' || s.keyPreset === 'wasd') {
+        app.save.keyPreset = s.keyPreset;
+        app.keyPreset = s.keyPreset;
+      }
+      if (typeof s.aimGuide === 'boolean') app.save.aimGuide = s.aimGuide;
+      if (typeof s.screenShake === 'boolean') app.save.screenShake = s.screenShake;
+      if (typeof s.endlessAutoMatch === 'boolean') app.save.endlessAutoMatch = s.endlessAutoMatch;
+      syncSettingsControlsUI();
+      updateAutoMatchUI();
+      app.audio.setVolumes(app.save.bgmVol, app.save.sfxVol);
+      if (app.renderer) {
+        app.renderer.showAimGuide = app.save.aimGuide;
+        app.renderer.enableShake = app.save.screenShake;
+      }
+      updateKeyHintsUI();
+    }
+
+    app.save.lastSyncedAt = new Date().toISOString();
+    persistSave();
+    updateLobbyStats();
+    updateCloudProfileUI();
+    renderCharacterGrid();
+  }
+
+  function syncSettingsControlsUI() {
+    $('bgmVolume').value = Math.round(app.save.bgmVol * 100);
+    $('bgmVolVal').textContent = `${Math.round(app.save.bgmVol * 100)}%`;
+    $('sfxVolume').value = Math.round(app.save.sfxVol * 100);
+    $('sfxVolVal').textContent = `${Math.round(app.save.sfxVol * 100)}%`;
+    $('chkAimGuide').checked = Boolean(app.save.aimGuide);
+    $('chkScreenShake').checked = Boolean(app.save.screenShake);
+  }
+
+  function setLobbyCloudStatus(text, type = '') {
+    const el = $('lobbyCloudStatus');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'cloud-sync-state' + (type ? ` ${type}` : '');
+  }
+
+  function updateCloudProfileUI() {
+    if ($('lobbyNickname')) $('lobbyNickname').textContent = app.save.nickname || '萌将玩家';
+    if ($('lobbyPlayerCharBadge')) {
+      $('lobbyPlayerCharBadge').textContent = CHAR_EMOJI[app.selectedCharId] || '🍊';
+    }
+    if ($('displaySyncToken')) $('displaySyncToken').textContent = app.save.syncToken || '-';
+    if ($('inputNickname')) $('inputNickname').value = app.save.nickname || '';
+  }
+
+  async function syncProfileToCloud(silent = true) {
+    if (!PMB.Cloud || !app.save.syncToken) return false;
+    if (!silent) setLobbyCloudStatus('☁️ 正在同步云端存档...', '');
+    try {
+      const profile = await PMB.Cloud.syncProfile({
+        syncToken: app.save.syncToken,
+        nickname: app.save.nickname,
+        favoriteChar: app.selectedCharId,
+        bestScore: app.save.bestScore,
+        maxCombo: app.save.maxCombo,
+        wins: app.save.wins,
+        arcadeClears: app.save.arcadeClears || 0,
+        settings: getSettingsSnapshot()
+      });
+      applyCloudProfileToLocal(profile);
+      setLobbyCloudStatus(`✅ 云端已同步 · 累计 ${profile.total_matches || 0} 局`, 'ok');
+      return true;
+    } catch (err) {
+      setLobbyCloudStatus(`⚠️ 云端离线（本地正常游玩）：${err.message}`, 'error');
+      return false;
+    }
+  }
+
+  function scheduleSettingsSync() {
+    clearTimeout(app.settingsSyncTimer);
+    app.settingsSyncTimer = setTimeout(() => {
+      syncProfileToCloud(true);
+    }, 1200);
   }
 
   function updateLobbyStats() {
@@ -98,7 +243,11 @@ window.PMB = window.PMB || {};
         app.audio.playClick();
         app.audio.playChirp(ch.voicePitch, 'happy');
         app.selectedCharId = ch.id;
+        app.save.favoriteChar = ch.id;
+        persistSave();
+        updateCloudProfileUI();
         renderCharacterGrid();
+        scheduleSettingsSync();
       });
       grid.appendChild(btn);
     }
@@ -115,11 +264,23 @@ window.PMB = window.PMB || {};
     });
   }
 
+  function updateAutoMatchUI() {
+    const enabled = Boolean(app.save.endlessAutoMatch);
+    document.querySelectorAll('#autoMatchToggle .seg-btn').forEach(b => {
+      b.classList.toggle('selected', (b.dataset.automatch === '1') === enabled);
+    });
+  }
+
   function updateModeVisibility() {
     const isVS = app.mode === 'vs';
     const isArcade = app.mode === 'arcade';
+    const isEndless = app.mode === 'endless';
     $('difficultyBlock').classList.toggle('hidden', isArcade);
     $('matchFormatWrap').classList.toggle('hidden', !isVS);
+    // 仅在无尽挑战模式显示「刷新硬币自动判消」开关，其他模式不显示且默认关闭
+    if ($('endlessAutoMatchWrap')) {
+      $('endlessAutoMatchWrap').classList.toggle('hidden', !isEndless);
+    }
     const label = $('difficultyBlock').querySelector('.section-label');
     if (label) {
       label.textContent = isVS ? '2. 选择对手难度' : '2. 选择下落速度难度';
@@ -134,8 +295,17 @@ window.PMB = window.PMB || {};
   }
 
   function closeAllModals() {
-    ['modalPause', 'modalResult', 'modalHowTo', 'modalSettings'].forEach(id => {
-      $(id).classList.add('hidden');
+    [
+      'modalPause',
+      'modalResult',
+      'modalHowTo',
+      'modalSettings',
+      'modalLeaderboard',
+      'modalCloudProfile',
+      'modalFeedback'
+    ].forEach(id => {
+      const el = $(id);
+      if (el) el.classList.add('hidden');
     });
   }
 
@@ -148,6 +318,11 @@ window.PMB = window.PMB || {};
     }
     app.p1Wins = 0;
     app.p2Wins = 0;
+
+    // 上报开局埋点
+    if (PMB.Cloud) {
+      PMB.Cloud.trackEvent('game_start', `${app.mode}:${app.difficulty}`);
+    }
 
     const dual = (app.mode === 'vs' || app.mode === 'arcade');
     app.renderer.setMode(dual);
@@ -172,12 +347,16 @@ window.PMB = window.PMB || {};
       ? others[app.arcadeStage % others.length]
       : others[Math.floor(Math.random() * others.length)];
 
+    // 仅无尽模式允许启用刷新自动判消，其他模式一律强制关闭
+    const allowAutoMatchOnRefresh = app.mode === 'endless' ? Boolean(app.save.endlessAutoMatch) : false;
+
     app.p1Board = new PMB.Board({
       id: 'p1',
       isAI: false,
       character: p1Char,
       difficulty: diffObj,
       mode: app.mode,
+      autoMatchOnRefresh: allowAutoMatchOnRefresh,
       audio: app.audio,
       callbacks: {
         onSendAttack: (src, amt) => {
@@ -238,7 +417,9 @@ window.PMB = window.PMB || {};
     let titleText = '';
     if (app.mode === 'vs') titleText = `经典对战 · ${diffObj.name} ${diffObj.stars}`;
     else if (app.mode === 'arcade') titleText = `街机闯关 · ${PMB.ARCADE_STAGES[app.arcadeStage].title}`;
-    else if (app.mode === 'endless') titleText = `无尽挑战 · ${diffObj.name}`;
+    else if (app.mode === 'endless') {
+      titleText = `无尽挑战 · ${diffObj.name}` + (allowAutoMatchOnRefresh ? ' · 刷新自动消' : '');
+    }
     else titleText = `自由练习 · 慢速模式`;
     $('matchModeLabel').textContent = titleText;
 
@@ -325,9 +506,15 @@ window.PMB = window.PMB || {};
       }
     }
 
+    const isArcadeClear = app.mode === 'arcade' && p1Won && app.arcadeStage >= PMB.ARCADE_STAGES.length - 1;
+    const hasNextStage = app.mode === 'arcade' && p1Won && app.arcadeStage < PMB.ARCADE_STAGES.length - 1;
+
     app.state = 'match_end';
     if (p1Won) {
       app.save.wins += 1;
+      if (isArcadeClear) {
+        app.save.arcadeClears = (app.save.arcadeClears || 0) + 1;
+      }
       app.audio.playVictory();
     } else if (dual) {
       app.audio.playDefeat();
@@ -339,8 +526,6 @@ window.PMB = window.PMB || {};
 
     // Populate Result Modal
     const p1Char = app.p1Board.character;
-    const isArcadeClear = app.mode === 'arcade' && p1Won && app.arcadeStage >= PMB.ARCADE_STAGES.length - 1;
-    const hasNextStage = app.mode === 'arcade' && p1Won && app.arcadeStage < PMB.ARCADE_STAGES.length - 1;
 
     if (!dual) {
       $('resultBadge').textContent = 'FINISH!';
@@ -371,6 +556,58 @@ window.PMB = window.PMB || {};
 
     $('btnNextStage').classList.toggle('hidden', !hasNextStage);
     $('modalResult').classList.remove('hidden');
+
+    // 自动上传正式模式成绩至 Supabase 全服排行榜（自由练习仅本地保存，保证榜单公平）
+    const diffKey = app.mode === 'arcade'
+      ? PMB.ARCADE_STAGES[app.arcadeStage].diff
+      : app.difficulty;
+    if (app.mode === 'practice') {
+      app.lastMatchPayload = null;
+      setResultCloudBar('🎯 自由练习模式仅记录本地战绩，不计入全服正式榜单', '');
+    } else {
+      app.lastMatchPayload = {
+        syncToken: app.save.syncToken,
+        nickname: app.save.nickname,
+        mode: app.mode,
+        difficulty: diffKey,
+        characterId: p1Char.id,
+        score: app.p1Board.score,
+        maxCombo: app.p1Board.maxCombo,
+        totalCleared: app.p1Board.totalCleared,
+        durationSec: Math.round(app.matchTime),
+        won: p1Won,
+        arcadeCleared: isArcadeClear,
+        settings: getSettingsSnapshot()
+      };
+      uploadLastMatchResult();
+    }
+  }
+
+  function setResultCloudBar(text, type = '', showRetry = false) {
+    const bar = $('resultCloudBar');
+    const txt = $('resultCloudText');
+    const retry = $('btnRetryUpload');
+    if (!bar || !txt) return;
+    bar.className = 'result-cloud-bar' + (type ? ` ${type}` : '');
+    txt.textContent = text;
+    if (retry) retry.classList.toggle('hidden', !showRetry);
+  }
+
+  async function uploadLastMatchResult() {
+    if (!PMB.Cloud || !app.lastMatchPayload) return;
+    setResultCloudBar('☁️ 正在上传成绩至全服排行榜...', '', false);
+    try {
+      const res = await PMB.Cloud.submitMatchResult(app.lastMatchPayload);
+      if (res && res.profile) {
+        applyCloudProfileToLocal(res.profile);
+      }
+      const rankLabel = app.lastMatchPayload.mode === 'endless' ? '无尽榜' : '综合榜';
+      const rankText = res && res.rank ? `当前${rankLabel}第 ${res.rank} 名！` : '云端存档已更新！';
+      setResultCloudBar(`🏆 成绩已同步上榜 · ${rankText}`, 'ok', false);
+      setLobbyCloudStatus(`✅ 云端已同步 · 刚刚刷新了战绩`, 'ok');
+    } catch (err) {
+      setResultCloudBar(`⚠️ 成绩上传失败（本地已保留）：${err.message}`, 'error', true);
+    }
   }
 
   function formatTime(sec) {
@@ -400,6 +637,10 @@ window.PMB = window.PMB || {};
   }
 
   window.addEventListener('keydown', e => {
+    // 当焦点在输入框/文本框/下拉框时，放行正常打字，不触发游戏快捷键
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (app.state === 'playing' || app.state === 'paused') {
         e.preventDefault();
@@ -614,6 +855,17 @@ window.PMB = window.PMB || {};
       });
     });
 
+    // 无尽模式专属：刷新硬币是否自动判断消除开关
+    document.querySelectorAll('#autoMatchToggle .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        app.audio.playClick();
+        app.save.endlessAutoMatch = btn.dataset.automatch === '1';
+        persistSave();
+        updateAutoMatchUI();
+        scheduleSettingsSync();
+      });
+    });
+
     // Start Game
     $('btnStartGame').addEventListener('click', () => {
       app.audio.playClick();
@@ -640,6 +892,154 @@ window.PMB = window.PMB || {};
       app.audio.playClick();
       if (app.state === 'playing') togglePause();
       $('modalSettings').classList.remove('hidden');
+    });
+
+    // 排行榜弹窗入口
+    const openLeaderboardModal = () => {
+      app.audio.playClick();
+      if (app.state === 'playing') togglePause();
+      $('modalLeaderboard').classList.remove('hidden');
+      loadLeaderboard(app.lbCategory);
+    };
+    $('btnLeaderboard').addEventListener('click', openLeaderboardModal);
+    $('btnLobbyLeaderboard').addEventListener('click', openLeaderboardModal);
+    $('btnResultRank').addEventListener('click', () => {
+      app.audio.playClick();
+      $('modalLeaderboard').classList.remove('hidden');
+      loadLeaderboard(app.mode === 'endless' ? 'endless' : 'overall');
+    });
+
+    // 排行榜分类切换与刷新
+    document.querySelectorAll('#lbTabs .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        app.audio.playClick();
+        loadLeaderboard(btn.dataset.cat);
+      });
+    });
+    $('btnRefreshLb').addEventListener('click', () => {
+      app.audio.playClick();
+      loadLeaderboard(app.lbCategory);
+    });
+
+    // 云端名片与同步码弹窗入口
+    const openCloudModal = () => {
+      app.audio.playClick();
+      if (app.state === 'playing') togglePause();
+      updateCloudProfileUI();
+      setCloudModalNotice('☁️ 你的最高分、最高连击、胜场与键位设置会自动合并到云端。', '');
+      $('modalCloudProfile').classList.remove('hidden');
+    };
+    $('btnCloudProfile').addEventListener('click', openCloudModal);
+    $('btnQuickEditProfile').addEventListener('click', openCloudModal);
+
+    // 保存昵称并立即同步云端
+    $('btnSaveNickname').addEventListener('click', async () => {
+      app.audio.playClick();
+      const raw = ($('inputNickname').value || '').trim();
+      if (raw.length < 1 || raw.length > 20) {
+        setCloudModalNotice('⚠️ 昵称需为 1 到 20 个字符', 'error');
+        return;
+      }
+      app.save.nickname = raw;
+      persistSave();
+      updateCloudProfileUI();
+      setCloudModalNotice('☁️ 正在保存昵称并同步云端...', '');
+      const ok = await syncProfileToCloud(false);
+      if (ok) {
+        setCloudModalNotice(`✅ 昵称「${raw}」已同步到云端与排行榜！`, 'ok');
+      } else {
+        setCloudModalNotice('⚠️ 云端同步失败，昵称已先保存在本地，请稍后重试。', 'error');
+      }
+    });
+
+    // 一键复制同步码
+    $('btnCopyToken').addEventListener('click', async () => {
+      app.audio.playClick();
+      const token = app.save.syncToken || '';
+      try {
+        await navigator.clipboard.writeText(token);
+        setCloudModalNotice('✅ 同步码已复制到剪贴板！在新设备粘贴即可恢复战绩。', 'ok');
+      } catch (_) {
+        setCloudModalNotice(`请手动选中复制同步码：${token}`, '');
+      }
+    });
+
+    // 输入同步码跨设备恢复云端存档
+    $('btnRestoreToken').addEventListener('click', async () => {
+      app.audio.playClick();
+      const token = ($('inputRestoreToken').value || '').trim().toUpperCase();
+      if (token.length < 8) {
+        setCloudModalNotice('⚠️ 请输入完整的云端同步码（例如 PMB-XXXX-XXXX-XXXX）', 'error');
+        return;
+      }
+      setCloudModalNotice('☁️ 正在检索云端存档...', '');
+      try {
+        const res = await PMB.Cloud.restoreByToken(token);
+        if (!res || !res.found || !res.profile) {
+          setCloudModalNotice('❌ 未找到该同步码对应的云端存档，请核对是否输入有误。', 'error');
+          return;
+        }
+        // 以恢复的云端身份和记录覆盖当前设备本地身份
+        app.save.syncToken = res.profile.sync_token;
+        app.save.playerId = res.profile.id || '';
+        app.save.bestScore = Number(res.profile.best_score) || 0;
+        app.save.maxCombo = Number(res.profile.max_combo) || 0;
+        app.save.wins = Number(res.profile.wins) || 0;
+        app.save.arcadeClears = Number(res.profile.arcade_clears) || 0;
+        applyCloudProfileToLocal(res.profile);
+        $('inputRestoreToken').value = '';
+        setLobbyCloudStatus(`✅ 已切换至云端存档 · ${res.profile.nickname}`, 'ok');
+        setCloudModalNotice(`✅ 已成功恢复「${res.profile.nickname}」的云端战绩与键位设置！`, 'ok');
+      } catch (err) {
+        setCloudModalNotice(`⚠️ 恢复失败：${err.message}`, 'error');
+      }
+    });
+
+    // 结算失败时手动重试上传成绩
+    $('btnRetryUpload').addEventListener('click', () => {
+      app.audio.playClick();
+      uploadLastMatchResult();
+    });
+
+    // 玩家反馈弹窗
+    $('btnFeedback').addEventListener('click', () => {
+      app.audio.playClick();
+      if (app.state === 'playing') togglePause();
+      const notice = $('fbNotice');
+      if (notice) notice.classList.add('hidden');
+      $('modalFeedback').classList.remove('hidden');
+    });
+
+    $('feedbackForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      app.audio.playClick();
+      const content = ($('fbContent').value || '').trim();
+      if (content.length < 2) {
+        setFeedbackNotice('⚠️ 请至少输入 2 个字的反馈内容。', 'error');
+        return;
+      }
+      const btn = $('btnSubmitFeedback');
+      btn.disabled = true;
+      btn.textContent = '提交中...';
+      setFeedbackNotice('☁️ 正在将你的建议发送给作者...', '');
+      try {
+        await PMB.Cloud.submitFeedback({
+          syncToken: app.save.syncToken,
+          nickname: app.save.nickname,
+          category: $('fbCategory').value,
+          content,
+          contact: ($('fbContact').value || '').trim(),
+          pageContext: `coincombat:${app.mode}:${app.difficulty}`
+        });
+        $('fbContent').value = '';
+        $('fbContact').value = '';
+        setFeedbackNotice('✅ 收到啦！感谢你的反馈，作者会在后台第一时间查看！', 'ok');
+      } catch (err) {
+        setFeedbackNotice(`⚠️ 提交失败：${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '提交反馈';
+      }
     });
 
     $('btnMute').addEventListener('click', () => {
@@ -712,42 +1112,126 @@ window.PMB = window.PMB || {};
         app.save.keyPreset = app.keyPreset;
         persistSave();
         updateKeyHintsUI();
+        scheduleSettingsSync();
       });
     });
 
-    $('bgmVolume').value = Math.round(app.save.bgmVol * 100);
-    $('bgmVolVal').textContent = `${Math.round(app.save.bgmVol * 100)}%`;
+    syncSettingsControlsUI();
     $('bgmVolume').addEventListener('input', e => {
       const v = Number(e.target.value) / 100;
       app.save.bgmVol = v;
       $('bgmVolVal').textContent = `${e.target.value}%`;
       app.audio.setVolumes(v, app.save.sfxVol);
       persistSave();
+      scheduleSettingsSync();
     });
 
-    $('sfxVolume').value = Math.round(app.save.sfxVol * 100);
-    $('sfxVolVal').textContent = `${Math.round(app.save.sfxVol * 100)}%`;
     $('sfxVolume').addEventListener('input', e => {
       const v = Number(e.target.value) / 100;
       app.save.sfxVol = v;
       $('sfxVolVal').textContent = `${e.target.value}%`;
       app.audio.setVolumes(app.save.bgmVol, v);
       persistSave();
+      scheduleSettingsSync();
     });
 
-    $('chkAimGuide').checked = app.save.aimGuide;
     $('chkAimGuide').addEventListener('change', e => {
       app.save.aimGuide = e.target.checked;
       if (app.renderer) app.renderer.showAimGuide = e.target.checked;
       persistSave();
+      scheduleSettingsSync();
     });
 
-    $('chkScreenShake').checked = app.save.screenShake;
     $('chkScreenShake').addEventListener('change', e => {
       app.save.screenShake = e.target.checked;
       if (app.renderer) app.renderer.enableShake = e.target.checked;
       persistSave();
+      scheduleSettingsSync();
     });
+  }
+
+  function setCloudModalNotice(text, type = '') {
+    const el = $('cloudModalNotice');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'cloud-feedback-box' + (type ? ` ${type}` : '');
+  }
+
+  function setFeedbackNotice(text, type = '') {
+    const el = $('fbNotice');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'cloud-feedback-box' + (type ? ` ${type}` : '');
+  }
+
+  // 加载并渲染多维度全球排行榜
+  async function loadLeaderboard(category = 'overall') {
+    app.lbCategory = category;
+    document.querySelectorAll('#lbTabs .seg-btn').forEach(b => {
+      b.classList.toggle('selected', b.dataset.cat === category);
+    });
+
+    const primaryMap = {
+      overall: ['最高分', '最高连击'],
+      endless: ['无尽最高分', '当局限连'],
+      combo: ['最高连击', '最高分'],
+      arcade: ['街机通关数', '最高分'],
+      wins: ['对战总胜场', '最高分']
+    };
+    const [col1, col2] = primaryMap[category] || primaryMap.overall;
+    $('lbPrimaryCol').textContent = col1;
+    $('lbSecondaryCol').textContent = col2;
+
+    const statusEl = $('lbStatus');
+    const tbody = $('lbTableBody');
+    statusEl.className = 'lb-status';
+    statusEl.textContent = '☁️ 正在拉取全服最新榜单...';
+    tbody.innerHTML = '';
+
+    try {
+      const rows = await PMB.Cloud.getLeaderboard(category, 25);
+      if (!rows.length) {
+        statusEl.textContent = '榜单虚位以待，快去打一局抢占全服第一名！';
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8b7b99;padding:24px;">暂无上榜记录</td></tr>';
+        return;
+      }
+
+      statusEl.textContent = `🏆 共展示前 ${rows.length} 位顶尖萌将`;
+      tbody.innerHTML = rows.map(row => {
+        const rank = Number(row.rank) || 0;
+        const rankCls = rank === 1 ? 'r1' : rank === 2 ? 'r2' : rank === 3 ? 'r3' : '';
+        const rankLabel = rank === 1 ? '🥇 1' : rank === 2 ? '🥈 2' : rank === 3 ? '🥉 3' : `${rank}`;
+        const isMe = app.save.playerId && row.player_id === app.save.playerId;
+        const charName = CHAR_NAME_MAP[row.character_id] || '小橘';
+        const charEmoji = CHAR_EMOJI[row.character_id] || '🍊';
+
+        let primaryVal = `${Number(row.score || 0).toLocaleString()}`;
+        let secondaryVal = `${Number(row.max_combo || 0)} 连击`;
+        if (category === 'combo') {
+          primaryVal = `${Number(row.max_combo || 0)} 连击`;
+          secondaryVal = `${Number(row.score || 0).toLocaleString()} 分`;
+        } else if (category === 'arcade') {
+          primaryVal = `${Number(row.arcade_clears || 0)} 次通关`;
+          secondaryVal = `${Number(row.score || 0).toLocaleString()} 分`;
+        } else if (category === 'wins') {
+          primaryVal = `${Number(row.wins || 0)} 胜`;
+          secondaryVal = `${Number(row.score || 0).toLocaleString()} 分`;
+        }
+
+        return `
+          <tr class="${isMe ? 'is-me' : ''}">
+            <td><span class="lb-rank-pill ${rankCls}">${rankLabel}</span></td>
+            <td>${escapeHtml(row.nickname)}${isMe ? ' <small style="color:#ea580c;">(你)</small>' : ''}</td>
+            <td>${charEmoji} ${charName}</td>
+            <td><strong>${primaryVal}</strong></td>
+            <td>${secondaryVal}</td>
+          </tr>
+        `;
+      }).join('');
+    } catch (err) {
+      statusEl.className = 'lb-status error';
+      statusEl.textContent = `⚠️ 排行榜加载失败：${err.message}`;
+    }
   }
 
   // --- BOOTSTRAP ---
@@ -759,10 +1243,18 @@ window.PMB = window.PMB || {};
 
     renderCharacterGrid();
     updateLobbyStats();
+    updateCloudProfileUI();
     updateKeyHintsUI();
+    updateAutoMatchUI();
     updateModeVisibility();
     bindEvents();
     setupPointerAndTouchControls();
+
+    // 启动时静默同步云端档案并上报页面访问埋点
+    syncProfileToCloud(true);
+    if (PMB.Cloud) {
+      PMB.Cloud.trackEvent('page_view', 'coincombat_home');
+    }
 
     requestAnimationFrame(tick);
   }

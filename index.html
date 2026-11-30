@@ -30,7 +30,11 @@
       </div>
 
       <div class="topbar-actions">
-        <button class="pill-btn" id="btnHowTo" title="玩法与道具说明">📖 玩法指南</button>
+        <a class="pill-btn link-pill" href="https://jacywang1128.github.io/" title="返回作者个人主页">🏠 主页</a>
+        <button class="pill-btn accent-pill" id="btnLeaderboard" title="查看全球排行榜">🏆 排行榜</button>
+        <button class="pill-btn" id="btnCloudProfile" title="昵称与云端存档同步">☁️ 云存档</button>
+        <button class="pill-btn" id="btnFeedback" title="提交建议或问题反馈">💬 反馈</button>
+        <button class="pill-btn" id="btnHowTo" title="玩法与道具说明">📖 玩法</button>
         <button class="pill-btn" id="btnSettings" title="按键与音效设置">⚙️ 设置</button>
         <button class="pill-btn icon-only" id="btnMute" title="静音 / 取消静音">🔊</button>
         <button class="pill-btn danger-outline hidden" id="btnPause" title="暂停游戏 (P / Esc)">⏸ 暂停</button>
@@ -41,9 +45,26 @@
     <main id="screenMenu" class="screen active">
       <section class="lobby-card">
         <div class="lobby-hero">
-          <div class="hero-badge">✨ 经典手感还原 · 原创二次元Q版 · 5档AI难度</div>
+          <div class="hero-badge">✨ 经典手感还原 · 原创二次元Q版 · 全球云端排行</div>
           <h2 class="hero-title">零用钱大作战</h2>
-          <p class="hero-desc">吸取同面额硬币、5合1/2合1 进阶连消，打出华丽 Combo 压垮对手！</p>
+          <p class="hero-desc">吸取同面额硬币、5合1/2合1 进阶连消，打出华丽 Combo 冲刺全服榜！</p>
+        </div>
+
+        <!-- 玩家免登录云名片条 -->
+        <div class="cloud-profile-bar" id="cloudProfileBar">
+          <div class="cloud-user-info">
+            <span class="cloud-avatar-badge" id="lobbyPlayerCharBadge">🍊</span>
+            <div>
+              <div class="cloud-name-row">
+                <strong id="lobbyNickname">萌将玩家</strong>
+                <button class="mini-link-btn" id="btnQuickEditProfile">改名 / 跨设备同步</button>
+              </div>
+              <div class="cloud-sync-state" id="lobbyCloudStatus">☁️ 正在连接云端存档...</div>
+            </div>
+          </div>
+          <div class="cloud-bar-actions">
+            <button class="pill-btn accent-pill" id="btnLobbyLeaderboard">🏆 全球排行榜</button>
+          </div>
         </div>
 
         <!-- Mode Selector -->
@@ -80,6 +101,14 @@
             <div class="match-format-toggle" id="matchFormatWrap">
               <button class="seg-btn selected" data-rounds="1">一局决胜</button>
               <button class="seg-btn" data-rounds="3">三局两胜</button>
+            </div>
+            <!-- 仅无尽挑战模式显示的「刷新自动判消」开关 -->
+            <div class="endless-option-wrap hidden" id="endlessAutoMatchWrap">
+              <span class="endless-opt-label">刷新硬币自动判消</span>
+              <div class="match-format-toggle" id="autoMatchToggle">
+                <button type="button" class="seg-btn selected" data-automatch="0">关</button>
+                <button type="button" class="seg-btn" data-automatch="1">开</button>
+              </div>
             </div>
           </div>
           <div class="diff-grid" id="diffGrid">
@@ -264,6 +293,24 @@
       </div>
     </main>
 
+    <!-- 底部开源声明 -->
+    <footer class="oss-footer">
+      <div class="oss-footer-inner">
+        <div class="oss-footer-main">
+          <span class="oss-badge">MIT Open Source</span>
+          <span>
+            《零用钱大作战 · 萌趣重置版》遵循 <strong>MIT License</strong> 开源发布于 GitHub；
+            游戏内二次元 Q 版角色立绘、界面与 Web Audio 音效均为 100% 原创与程序化生成，无第三方版权素材。
+          </span>
+        </div>
+        <div class="oss-footer-links">
+          <a href="https://github.com/JacyWang1128/CoinCombat" target="_blank" rel="noopener">GitHub 源码</a>
+          <span>·</span>
+          <a href="https://jacywang1128.github.io/">JacyWang 个人主页</a>
+        </div>
+      </div>
+    </footer>
+
     <!-- MODAL: PAUSE -->
     <div class="modal-backdrop hidden" id="modalPause">
       <div class="modal-card compact">
@@ -293,9 +340,16 @@
           <div class="rs-item"><span>对局时长</span><strong id="resTime">00:00</strong></div>
         </div>
 
+        <!-- 云端成绩上报状态栏 -->
+        <div class="result-cloud-bar" id="resultCloudBar">
+          <span id="resultCloudText">☁️ 正在同步成绩至全服排行榜...</span>
+          <button class="mini-link-btn hidden" id="btnRetryUpload">重新上传</button>
+        </div>
+
         <div class="modal-btn-row">
           <button class="primary-btn hidden" id="btnNextStage">⚔️ 挑战下一关</button>
           <button class="primary-btn" id="btnPlayAgain">🔥 再来一局</button>
+          <button class="secondary-btn" id="btnResultRank">🏆 看全服榜</button>
           <button class="secondary-btn" id="btnResultMenu">🏠 返回大厅</button>
         </div>
       </div>
@@ -389,6 +443,118 @@
         </div>
       </div>
     </div>
+
+    <!-- MODAL: 全球排行榜 -->
+    <div class="modal-backdrop hidden" id="modalLeaderboard">
+      <div class="modal-card wide">
+        <div class="modal-header">
+          <h3>🏆 全球排行榜</h3>
+          <button class="close-x" data-close="modalLeaderboard">✕</button>
+        </div>
+        <div class="lb-toolbar">
+          <div class="lb-tabs" id="lbTabs">
+            <button class="seg-btn selected" data-cat="overall">综合高分</button>
+            <button class="seg-btn" data-cat="endless">无尽挑战</button>
+            <button class="seg-btn" data-cat="combo">最高连击</button>
+            <button class="seg-btn" data-cat="arcade">街机通关</button>
+            <button class="seg-btn" data-cat="wins">对战胜场</button>
+          </div>
+          <button class="pill-btn" id="btnRefreshLb">🔄 刷新</button>
+        </div>
+        <div class="lb-status" id="lbStatus">加载排行榜中...</div>
+        <div class="lb-table-wrap">
+          <table class="lb-table">
+            <thead>
+              <tr>
+                <th>排名</th>
+                <th>玩家昵称</th>
+                <th>常用角色</th>
+                <th id="lbPrimaryCol">最高分</th>
+                <th id="lbSecondaryCol">最高连击</th>
+              </tr>
+            </thead>
+            <tbody id="lbTableBody"></tbody>
+          </table>
+        </div>
+        <div class="modal-footer-between">
+          <span class="lb-tip">💡 经典对战、街机闯关与无尽挑战结束后自动上榜（自由练习仅本地记录）</span>
+          <button class="primary-btn" data-close="modalLeaderboard">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: 昵称与云端存档同步 -->
+    <div class="modal-backdrop hidden" id="modalCloudProfile">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>☁️ 玩家名片与云端存档</h3>
+          <button class="close-x" data-close="modalCloudProfile">✕</button>
+        </div>
+        <div class="cloud-form">
+          <div class="form-field">
+            <label for="inputNickname">排行榜显示昵称（1-20字，免登录直接修改）</label>
+            <div class="input-row">
+              <input type="text" id="inputNickname" maxlength="20" placeholder="输入你的萌将昵称" />
+              <button class="primary-btn compact-btn" id="btnSaveNickname">保存并同步</button>
+            </div>
+          </div>
+
+          <div class="cloud-divider"></div>
+
+          <div class="form-field">
+            <label>我的跨设备同步码（妥善保管，可在新手机/电脑恢复全部战绩与设置）</label>
+            <div class="token-box">
+              <code class="selectable-text" id="displaySyncToken">PMB-XXXX-XXXX-XXXX</code>
+              <button class="pill-btn" id="btnCopyToken">📋 复制</button>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="inputRestoreToken">从其他设备恢复云端存档</label>
+            <div class="input-row">
+              <input type="text" id="inputRestoreToken" maxlength="64" placeholder="粘贴其他设备的同步码 (如 PMB-...)" />
+              <button class="secondary-btn compact-btn" id="btnRestoreToken">恢复存档</button>
+            </div>
+          </div>
+
+          <div class="cloud-feedback-box" id="cloudModalNotice">☁️ 你的最高分、最高连击、胜场与键位设置会自动合并到云端。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: 玩家反馈与建议 -->
+    <div class="modal-backdrop hidden" id="modalFeedback">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>💬 玩家反馈与建议</h3>
+          <button class="close-x" data-close="modalFeedback">✕</button>
+        </div>
+        <form class="cloud-form" id="feedbackForm">
+          <div class="form-field">
+            <label for="fbCategory">反馈类型</label>
+            <select id="fbCategory">
+              <option value="suggestion">💡 功能建议 / 想要的新玩法</option>
+              <option value="bug">🐞 Bug 反馈 / 界面异常</option>
+              <option value="balance">⚖️ 难度与手感平衡建议</option>
+              <option value="praise">🌟 夸夸作者 / 鼓励一下</option>
+              <option value="other">📌 其他想法</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="fbContent">具体内容（2-1000字）</label>
+            <textarea id="fbContent" rows="4" maxlength="1000" placeholder="说说你遇到的手感问题、希望增加的联机/道具玩法，或者任何吐槽..." required></textarea>
+          </div>
+          <div class="form-field">
+            <label for="fbContact">联系方式（选填，仅作者可见）</label>
+            <input type="text" id="fbContact" maxlength="120" placeholder="邮箱 / 微信号 / GitHub（不公开展示）" />
+          </div>
+          <div class="cloud-feedback-box hidden" id="fbNotice"></div>
+          <div class="modal-footer-right">
+            <button type="submit" class="primary-btn" id="btnSubmitFeedback">提交反馈</button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 
   <!-- Game Modules -->
@@ -398,6 +564,7 @@
   <script src="js/board.js"></script>
   <script src="js/ai.js"></script>
   <script src="js/renderer.js"></script>
+  <script src="js/supabase.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
