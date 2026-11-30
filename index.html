@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>零用钱大作战 · 萌趣重置版 | Pocket Money Battle</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23FFD54F' stroke='%23E65100' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23FFF8E1' stroke-width='2.5' stroke-dasharray='4 3'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-size='26' font-weight='900' fill='%23BF360C' font-family='sans-serif'%3E500%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Animated pastel sky background -->
+    <div class="bg-decor" aria-hidden="true">
+      <div class="bg-coin c1">500</div>
+      <div class="bg-coin c2">100</div>
+      <div class="bg-coin c3">50</div>
+      <div class="bg-coin c4">10</div>
+      <div class="bg-coin c5">5</div>
+      <div class="bg-coin c6">1</div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand" id="btnHomeLogo" title="返回主菜单">
+        <span class="brand-coin">￥</span>
+        <div class="brand-text">
+          <h1>零用钱大作战</h1>
+          <span class="brand-sub">POCKET MONEY BATTLE · 单机重置版</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="pill-btn" id="btnHowTo" title="玩法与道具说明">📖 玩法指南</button>
+        <button class="pill-btn" id="btnSettings" title="按键与音效设置">⚙️ 设置</button>
+        <button class="pill-btn icon-only" id="btnMute" title="静音 / 取消静音">🔊</button>
+        <button class="pill-btn danger-outline hidden" id="btnPause" title="暂停游戏 (P / Esc)">⏸ 暂停</button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: MAIN MENU & LOBBY -->
+    <main id="screenMenu" class="screen active">
+      <section class="lobby-card">
+        <div class="lobby-hero">
+          <div class="hero-badge">✨ 经典手感还原 · 原创二次元Q版 · 5档AI难度</div>
+          <h2 class="hero-title">零用钱大作战</h2>
+          <p class="hero-desc">吸取同面额硬币、5合1/2合1 进阶连消，打出华丽 Combo 压垮对手！</p>
+        </div>
+
+        <!-- Mode Selector -->
+        <div class="section-block">
+          <div class="section-label">1. 选择游戏模式</div>
+          <div class="mode-grid" id="modeGrid">
+            <button class="mode-card selected" data-mode="vs">
+              <span class="mode-icon">⚔️</span>
+              <span class="mode-name">经典对战</span>
+              <span class="mode-tip">1v1 实时对抗 AI</span>
+            </button>
+            <button class="mode-card" data-mode="arcade">
+              <span class="mode-icon">🏆</span>
+              <span class="mode-name">街机闯关</span>
+              <span class="mode-tip">连战4位Q版萌将</span>
+            </button>
+            <button class="mode-card" data-mode="endless">
+              <span class="mode-icon">♾️</span>
+              <span class="mode-name">无尽挑战</span>
+              <span class="mode-tip">单人刷分极限连击</span>
+            </button>
+            <button class="mode-card" data-mode="practice">
+              <span class="mode-icon">🎯</span>
+              <span class="mode-name">自由练习</span>
+              <span class="mode-tip">慢速练手熟悉连消</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Difficulty & Match Rules -->
+        <div class="section-block" id="difficultyBlock">
+          <div class="section-row-between">
+            <div class="section-label">2. 选择对手难度</div>
+            <div class="match-format-toggle" id="matchFormatWrap">
+              <button class="seg-btn selected" data-rounds="1">一局决胜</button>
+              <button class="seg-btn" data-rounds="3">三局两胜</button>
+            </div>
+          </div>
+          <div class="diff-grid" id="diffGrid">
+            <button class="diff-btn" data-diff="easy">
+              <span class="diff-stars">★</span>
+              <span class="diff-name">萌新</span>
+              <span class="diff-sub">轻松上手</span>
+            </button>
+            <button class="diff-btn selected" data-diff="normal">
+              <span class="diff-stars">★★</span>
+              <span class="diff-name">普通</span>
+              <span class="diff-sub">经典大厅</span>
+            </button>
+            <button class="diff-btn" data-diff="hard">
+              <span class="diff-stars">★★★</span>
+              <span class="diff-name">高手</span>
+              <span class="diff-sub">连消反击</span>
+            </button>
+            <button class="diff-btn" data-diff="master">
+              <span class="diff-stars">★★★★</span>
+              <span class="diff-name">大师</span>
+              <span class="diff-sub">高速攻防</span>
+            </button>
+            <button class="diff-btn" data-diff="hell">
+              <span class="diff-stars">★★★★★</span>
+              <span class="diff-name">地狱</span>
+              <span class="diff-sub">财神降临</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Character Selector -->
+        <div class="section-block">
+          <div class="section-label">3. 选择出战Q版角色</div>
+          <div class="char-grid" id="charGrid"></div>
+        </div>
+
+        <!-- Start CTA & Personal Stats -->
+        <div class="lobby-footer">
+          <div class="stats-strip" id="statsStrip">
+            <span>🏅 最高分: <strong id="statBestScore">0</strong></span>
+            <span>🔥 最高Combo: <strong id="statMaxCombo">0</strong></span>
+            <span>🏆 胜场: <strong id="statWins">0</strong></span>
+          </div>
+          <button class="start-btn" id="btnStartGame">
+            <span>开始大作战！</span>
+            <span class="start-arrow">▶</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- SCREEN 2: GAME ARENA -->
+    <main id="screenGame" class="screen">
+      <div class="arena-wrapper" id="arenaWrapper">
+        <!-- Player 1 Side Panel -->
+        <aside class="side-panel p1-panel">
+          <div class="char-card" id="p1CharCard">
+            <div class="char-portrait-wrap" id="p1Portrait"></div>
+            <div class="char-meta">
+              <div class="char-name-row">
+                <span class="player-tag p1">P1 你</span>
+                <span class="char-title" id="p1CharName">小橘</span>
+              </div>
+              <div class="char-quote" id="p1Quote">准备好了吗？</div>
+            </div>
+          </div>
+
+          <div class="stat-box">
+            <div class="stat-item">
+              <span class="stat-label">得分 SCORE</span>
+              <span class="stat-val" id="p1Score">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">当前连击 COMBO</span>
+              <span class="stat-val combo-val" id="p1Combo">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">最大连击 MAX</span>
+              <span class="stat-val" id="p1MaxCombo">0</span>
+            </div>
+            <div class="stat-item" id="p1LevelRow">
+              <span class="stat-label">速度等级 LV</span>
+              <span class="stat-val" id="p1Level">1</span>
+            </div>
+          </div>
+
+          <!-- Coin Merge Cheat Sheet -->
+          <div class="mini-guide">
+            <div class="mini-guide-title">硬币进阶速查</div>
+            <div class="merge-chain-mini">
+              <span class="mc c1">1</span><small>×5→</small>
+              <span class="mc c5">5</span><small>×2→</small>
+              <span class="mc c10">10</span><small>×5→</small>
+              <span class="mc c50">50</span><small>×2→</small>
+              <span class="mc c100">100</span><small>×5→</small>
+              <span class="mc c500">500</span><small>×2💥</small>
+            </div>
+            <div class="orb-mini">
+              <span><b class="orb-dot er">ER</b> 2连消同色</span>
+              <span><b class="orb-dot ru">RU</b> 2连同色升级</span>
+              <span><b class="orb-dot fz">FZ</b> 2连冰冻减速</span>
+            </div>
+          </div>
+
+          <!-- Live Key Hints -->
+          <div class="key-hints" id="keyHintsPanel"></div>
+        </aside>
+
+        <!-- Center Game Canvas Stage -->
+        <section class="stage-center">
+          <div class="match-banner" id="matchBanner">
+            <div class="round-dots" id="p1Rounds"></div>
+            <div class="match-info">
+              <span id="matchModeLabel">经典对战 · 普通</span>
+              <span class="match-timer" id="matchTimer">00:00</span>
+            </div>
+            <div class="round-dots" id="p2Rounds"></div>
+          </div>
+
+          <div class="canvas-shell" id="canvasShell">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- Ready / Go / Round Banner Overlay -->
+            <div class="stage-toast hidden" id="stageToast">
+              <div class="stage-toast-text" id="stageToastText">READY</div>
+            </div>
+          </div>
+
+          <!-- Touch / Mouse Quick Action Pad (Great for mobile & casual mouse play) -->
+          <div class="touch-controls" id="touchControls">
+            <button class="touch-btn" id="tcLeft">◀ 左移</button>
+            <button class="touch-btn grab" id="tcGrab">⬇ 吸取</button>
+            <button class="touch-btn throw" id="tcThrow">⬆ 放出</button>
+            <button class="touch-btn pull" id="tcPull">⏬ 拉行</button>
+            <button class="touch-btn" id="tcRight">右移 ▶</button>
+          </div>
+        </section>
+
+        <!-- Player 2 (AI) Side Panel -->
+        <aside class="side-panel p2-panel" id="p2Panel">
+          <div class="char-card" id="p2CharCard">
+            <div class="char-portrait-wrap" id="p2Portrait"></div>
+            <div class="char-meta">
+              <div class="char-name-row">
+                <span class="player-tag p2" id="p2Tag">AI 普通</span>
+                <span class="char-title" id="p2CharName">莉露</span>
+              </div>
+              <div class="char-quote" id="p2Quote">让我看看你的实力~</div>
+            </div>
+          </div>
+
+          <div class="stat-box">
+            <div class="stat-item">
+              <span class="stat-label">对手得分</span>
+              <span class="stat-val" id="p2Score">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">对手连击</span>
+              <span class="stat-val combo-val" id="p2Combo">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">对手最大连击</span>
+              <span class="stat-val" id="p2MaxCombo">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">待落攻击行</span>
+              <span class="stat-val attack-val" id="p2Incoming">0</span>
+            </div>
+          </div>
+
+          <div class="ai-status-box">
+            <div class="mini-guide-title">AI 战术状态</div>
+            <div class="ai-intent" id="aiIntentText">观察局面中...</div>
+          </div>
+
+          <div class="quick-actions-box">
+            <button class="pill-btn full" id="btnQuickRestart">🔄 重新开局</button>
+            <button class="pill-btn full" id="btnBackMenu">🏠 返回大厅</button>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- MODAL: PAUSE -->
+    <div class="modal-backdrop hidden" id="modalPause">
+      <div class="modal-card compact">
+        <h3>⏸ 游戏已暂停</h3>
+        <p class="modal-sub">休息一下，马上继续收零用钱！</p>
+        <div class="modal-btn-col">
+          <button class="primary-btn" id="btnResume">▶ 继续游戏</button>
+          <button class="secondary-btn" id="btnPauseRestart">🔄 重新开始本局</button>
+          <button class="secondary-btn" id="btnPauseSettings">⚙️ 按键与音量设置</button>
+          <button class="secondary-btn danger-text" id="btnPauseQuit">🏠 返回主菜单</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: RESULT / VICTORY / DEFEAT -->
+    <div class="modal-backdrop hidden" id="modalResult">
+      <div class="modal-card result-card">
+        <div class="result-badge" id="resultBadge">VICTORY!</div>
+        <h3 id="resultTitle">大获全胜！</h3>
+        <div class="result-portrait" id="resultPortrait"></div>
+        <p class="result-quote" id="resultQuote">太棒啦！满载而归！</p>
+
+        <div class="result-stats" id="resultStats">
+          <div class="rs-item"><span>最终得分</span><strong id="resScore">0</strong></div>
+          <div class="rs-item"><span>最高连击</span><strong id="resCombo">0</strong></div>
+          <div class="rs-item"><span>消除总数</span><strong id="resCleared">0</strong></div>
+          <div class="rs-item"><span>对局时长</span><strong id="resTime">00:00</strong></div>
+        </div>
+
+        <div class="modal-btn-row">
+          <button class="primary-btn hidden" id="btnNextStage">⚔️ 挑战下一关</button>
+          <button class="primary-btn" id="btnPlayAgain">🔥 再来一局</button>
+          <button class="secondary-btn" id="btnResultMenu">🏠 返回大厅</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: HOW TO PLAY -->
+    <div class="modal-backdrop hidden" id="modalHowTo">
+      <div class="modal-card wide">
+        <div class="modal-header">
+          <h3>📖 零用钱大作战 · 玩法与高手秘籍</h3>
+          <button class="close-x" data-close="modalHowTo">✕</button>
+        </div>
+        <div class="guide-content">
+          <div class="guide-grid">
+            <div class="guide-block">
+              <h4>💰 1. 核心硬币进阶规则</h4>
+              <ul>
+                <li>硬币分为 <b>1、5、10、50、100、500</b> 六种面额，从顶部悬挂向下推进。</li>
+                <li><b>1 / 10 / 100</b>：上下左右相连满 <b>5 个</b>，自动合成为高一级的硬币！</li>
+                <li><b>5 / 50</b>：相连满 <b>2 个</b>，立刻合成为高一级的硬币！</li>
+                <li><b>500</b>：相连满 <b>2 个</b>，华丽炸裂消除，获得海量分数与强力攻击！</li>
+              </ul>
+            </div>
+            <div class="guide-block">
+              <h4>⚡ 2. 经典 QQ 手感技巧</h4>
+              <ul>
+                <li><b>同币连吸</b>：按吸取键会吸走当前列最底部所有连续相同硬币；手里拿着硬币时，移到另一列还能继续吸取<b>同面额</b>硬币！</li>
+                <li><b>主动接连击</b>：硬币消除闪烁期间<b>不会锁死操作</b>！趁消除动画还没结束立刻扔出下一组硬币，可疯狂叠加 <b>Combo</b>！</li>
+                <li><b>攻防抵消</b>：打出 2+ Combo 或消除 500 会向对手发送攻击行；若自己有待落攻击行，触发消除会优先<b>抵消</b>！</li>
+                <li><b>手动拉行</b>：按 <code>Space</code> 或 <code>D</code> 可主动下拉一行硬币续连击。</li>
+              </ul>
+            </div>
+            <div class="guide-block">
+              <h4>🔮 3. 特殊道具球（2个同种相连触发）</h4>
+              <ul>
+                <li><b class="orb-tag er">ER 消除球</b>：2个相连，直接清除全屏与它正上方同面额的所有硬币！</li>
+                <li><b class="orb-tag ru">RU 升级球</b>：2个相连，将全屏与它正上方同面额的硬币全部升一级，常触发逆天大连锁！</li>
+                <li><b class="orb-tag fz">FZ 冰冻球</b>：2个相连，对战中冻结减速对手 4 秒（无尽模式冻结己方下落 6 秒）！</li>
+              </ul>
+            </div>
+            <div class="guide-block">
+              <h4>⌨️ 4. 操作方式</h4>
+              <ul>
+                <li><b>QQ经典键位（默认）</b>：<code>← / →</code> 移动，<code>↓</code> 或 <code>A</code> 吸取，<code>↑</code> 或 <code>S</code> 放出，<code>Space</code> 或 <code>D</code> 手动拉行。</li>
+                <li><b>WASD键位</b>：可在设置切换为 <code>A / D</code> 移动，<code>S / J</code> 吸取，<code>W / K</code> 放出。</li>
+                <li><b>鼠标/触屏</b>：点击棋盘列自动移动并吸/放，底部也有快捷触控按钮。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer-right">
+          <button class="primary-btn" data-close="modalHowTo">明白了，开干！</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: SETTINGS -->
+    <div class="modal-backdrop hidden" id="modalSettings">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>⚙️ 游戏设置</h3>
+          <button class="close-x" data-close="modalSettings">✕</button>
+        </div>
+        <div class="settings-list">
+          <div class="setting-item">
+            <label>操作键位方案</label>
+            <div class="seg-group" id="keyPresetGroup">
+              <button class="seg-btn selected" data-preset="qq">QQ经典 (←→ + A/S 或 ↓/↑)</button>
+              <button class="seg-btn" data-preset="wasd">WASD (A/D + S/W 或 J/K)</button>
+            </div>
+          </div>
+          <div class="setting-item">
+            <label>背景音乐音量 (BGM): <span id="bgmVolVal">45%</span></label>
+            <input type="range" id="bgmVolume" min="0" max="100" value="45" />
+          </div>
+          <div class="setting-item">
+            <label>街机音效音量 (SFX): <span id="sfxVolVal">75%</span></label>
+            <input type="range" id="sfxVolume" min="0" max="100" value="75" />
+          </div>
+          <div class="setting-item row">
+            <label for="chkAimGuide">显示列瞄准光束与硬币计数</label>
+            <input type="checkbox" id="chkAimGuide" checked />
+          </div>
+          <div class="setting-item row">
+            <label for="chkScreenShake">大连锁屏幕震动特效</label>
+            <input type="checkbox" id="chkScreenShake" checked />
+          </div>
+        </div>
+        <div class="modal-footer-right">
+          <button class="primary-btn" data-close="modalSettings">保存并返回</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Modules -->
+  <script src="js/constants.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/characters.js"></script>
+  <script src="js/board.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
