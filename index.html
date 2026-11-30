@@ -163,7 +163,20 @@
 
     <!-- SCREEN 2: GAME ARENA -->
     <main id="screenGame" class="screen">
-      <div class="arena-wrapper" id="arenaWrapper">
+      <!-- 窄屏/移动端专属紧凑顶栏：视图 Tab 切换 + 始终可见的暂停按钮 -->
+      <div class="mobile-game-bar" id="mobileGameBar">
+        <div class="mobile-tabs" id="mobileGameTabs" role="tablist" aria-label="对局视图切换">
+          <button type="button" class="m-tab active" data-tab="play">🎮 游玩</button>
+          <button type="button" class="m-tab hidden" id="mTabRival" data-tab="rival">🤖 对手</button>
+          <button type="button" class="m-tab" data-tab="info">📊 信息</button>
+        </div>
+        <div class="mobile-bar-right">
+          <button type="button" class="m-icon-btn" id="btnMobileMute" title="静音">🔊</button>
+          <button type="button" class="m-pause-btn" id="btnMobilePause" title="暂停游戏">⏸ 暂停</button>
+        </div>
+      </div>
+
+      <div class="arena-wrapper" id="arenaWrapper" data-mobile-tab="play">
         <!-- Player 1 Side Panel -->
         <aside class="side-panel p1-panel">
           <div class="char-card" id="p1CharCard">
@@ -216,6 +229,12 @@
 
           <!-- Live Key Hints -->
           <div class="key-hints" id="keyHintsPanel"></div>
+
+          <!-- 单人模式下在信息面板内也提供重开与返回入口（方便移动端从「信息」Tab操作） -->
+          <div class="quick-actions-box single-only-actions" id="p1QuickActions">
+            <button class="pill-btn full" id="btnP1QuickRestart">🔄 重新开局</button>
+            <button class="pill-btn full" id="btnP1BackMenu">🏠 返回大厅</button>
+          </div>
         </aside>
 
         <!-- Center Game Canvas Stage -->
@@ -227,6 +246,21 @@
               <span class="match-timer" id="matchTimer">00:00</span>
             </div>
             <div class="round-dots" id="p2Rounds"></div>
+          </div>
+
+          <!-- 窄屏单行迷你实况条（不占屏，实时看自己分数/连击与 1v1 对手态势） -->
+          <div class="mobile-mini-hud" id="mobileMiniHud">
+            <div class="m-hud-left">
+              <span class="m-hud-score">分 <strong id="mP1Score">0</strong></span>
+              <span class="m-hud-combo" id="mP1Combo">0连</span>
+              <span class="m-hud-time" id="mTimer">00:00</span>
+            </div>
+            <div class="m-hud-rival hidden" id="mRivalMini">
+              <span class="m-rival-tag">AI</span>
+              <div class="m-rival-bars" id="mRivalBars" aria-label="对手各列高度"></div>
+              <span class="m-rival-score" id="mP2Score">0</span>
+              <span class="m-incoming-badge hidden" id="mP1Incoming">⚠️+0</span>
+            </div>
           </div>
 
           <div class="canvas-shell" id="canvasShell">

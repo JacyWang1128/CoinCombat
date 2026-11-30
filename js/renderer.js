@@ -11,6 +11,9 @@ PMB.Renderer = class Renderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.dualMode = true;
+    // 窄屏焦点模式：在移动设备上仅全宽渲染当前视角棋盘（'p1' 或 'p2'），避免 1v1 双盘并排挤成蚂蚁
+    this.compactMode = false;
+    this.focusBoard = 'p1';
     this.showAimGuide = true;
     this.enableShake = true;
     this.time = 0;
@@ -27,30 +30,45 @@ PMB.Renderer = class Renderer {
     // Flying attack orbs arcing between P1 and P2 boards
     this.attackArcs = [];
 
-    this._resizeCanvas(true);
+    this._resizeCanvas();
   }
 
   setMode(dualMode) {
     this.dualMode = !!dualMode;
-    this._resizeCanvas(this.dualMode);
+    this._resizeCanvas();
   }
 
-  _resizeCanvas(dual) {
+  setCompactView(isCompact, focusBoard = 'p1') {
+    const nextCompact = !!isCompact;
+    const nextFocus = focusBoard === 'p2' ? 'p2' : 'p1';
+    if (this.compactMode !== nextCompact || this.focusBoard !== nextFocus) {
+      this.compactMode = nextCompact;
+      this.focusBoard = nextFocus;
+      this._resizeCanvas();
+    }
+  }
+
+  isSideBySide() {
+    return this.dualMode && !this.compactMode;
+  }
+
+  _resizeCanvas() {
+    const sideBySide = this.isSideBySide();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.logicalW = dual
+    this.logicalW = sideBySide
       ? this.sidePad * 2 + this.boardW * 2 + this.centerGap
       : this.sidePad * 2 + this.boardW;
     this.logicalH = this.topPad + this.boardH + this.bottomPad;
 
     this.canvas.width = Math.round(this.logicalW * dpr);
     this.canvas.height = Math.round(this.logicalH * dpr);
-    this.canvas.style.width = `${this.logicalW}px`;
-    this.canvas.style.height = `${this.logicalH}px`;
+    // 不硬写像素 style.width/height 锁死尺寸，配合 CSS aspect-ratio 实现多端自适应满屏缩放
+    this.canvas.style.aspectRatio = `${this.logicalW} / ${this.logicalH}`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   getBoardOrigin(index) {
-    if (!this.dualMode) {
+    if (!this.isSideBySide()) {
       return { x: this.sidePad, y: this.topPad };
     }
     const x = index === 0
@@ -63,7 +81,10 @@ PMB.Renderer = class Renderer {
    * Maps a mouse/touch client coordinate to P1 column index (0..6) or -1
    */
   hitTestP1Column(clientX, clientY) {
+    // 窄屏查看对手棋盘时不响应 P1 点击操作
+    if (this.compactMode && this.focusBoard === 'p2') return -1;
     const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return -1;
     const scaleX = this.logicalW / rect.width;
     const scaleY = this.logicalH / rect.height;
     const lx = (clientX - rect.left) * scaleX;
@@ -77,7 +98,7 @@ PMB.Renderer = class Renderer {
   }
 
   spawnAttackArc(fromIndex, toIndex, amount) {
-    if (!this.dualMode) return;
+    if (!this.isSideBySide()) return;
     const o1 = this.getBoardOrigin(fromIndex);
     const o2 = this.getBoardOrigin(toIndex);
     const count = Math.min(6, Math.max(1, amount));
@@ -117,18 +138,24 @@ PMB.Renderer = class Renderer {
     ctx.roundRect(0, 0, this.logicalW, this.logicalH, 16);
     ctx.fill();
 
-    if (p1Board) {
+    if (this.isSideBySide()) {
+      if (p1Board) {
+        const o1 = this.getBoardOrigin(0);
+        this._drawBoard(p1Board, o1.x, o1.y, 'P1');
+      }
+      if (p2Board) {
+        this._drawVSDivider();
+        const o2 = this.getBoardOrigin(1);
+        this._drawBoard(p2Board, o2.x, o2.y, 'AI');
+      }
+      this._drawAttackArcs();
+    } else if (this.compactMode && this.dualMode && this.focusBoard === 'p2' && p2Board) {
+      const o = this.getBoardOrigin(0);
+      this._drawBoard(p2Board, o.x, o.y, 'AI');
+    } else if (p1Board) {
       const o1 = this.getBoardOrigin(0);
       this._drawBoard(p1Board, o1.x, o1.y, 'P1');
     }
-
-    if (this.dualMode && p2Board) {
-      this._drawVSDivider();
-      const o2 = this.getBoardOrigin(1);
-      this._drawBoard(p2Board, o2.x, o2.y, 'AI');
-    }
-
-    this._drawAttackArcs();
   }
 
   _drawVSDivider() {
@@ -218,19 +245,24 @@ PMB.Renderer = class Renderer {
       }
     }
 
-    // Active Column Aim Guide Beam
+    // Active Column Aim Guide Beam（持币且空间不足时高亮警戒红，提示再点一次确认释放）
     if (this.showAimGuide && !board.isDead) {
       const cx = board.visualCursorX * cs;
+      const colHeight = board.cols[board.cursorCol].length;
+      const flyingToCol = board.projectiles
+        .filter(p => p.col === board.cursorCol)
+        .reduce((sum, p) => sum + p.types.length, 0);
+      const tightSpace = board.holding.length > 0 && (colHeight + flyingToCol + board.holding.length > PMB.GRID_ROWS);
+
       const beamGrad = ctx.createLinearGradient(0, 0, 0, bh);
-      beamGrad.addColorStop(0, 'rgba(255, 107, 53, 0.05)');
-      beamGrad.addColorStop(1, 'rgba(255, 107, 53, 0.17)');
+      beamGrad.addColorStop(0, tightSpace ? 'rgba(239, 68, 68, 0.08)' : 'rgba(255, 107, 53, 0.05)');
+      beamGrad.addColorStop(1, tightSpace ? 'rgba(239, 68, 68, 0.24)' : 'rgba(255, 107, 53, 0.17)');
       ctx.fillStyle = beamGrad;
       ctx.fillRect(cx + 2, 0, cs - 4, bh);
 
       // Subtle dashed aim line from held coin to landing spot
-      const colHeight = board.cols[board.cursorCol].length;
       const landY = Math.min(bh - 6, colHeight * cs + cs * 0.5);
-      ctx.strokeStyle = 'rgba(255, 107, 53, 0.42)';
+      ctx.strokeStyle = tightSpace ? 'rgba(220, 38, 38, 0.68)' : 'rgba(255, 107, 53, 0.42)';
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();

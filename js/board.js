@@ -242,6 +242,14 @@ PMB.Board = class Board {
     if (!this.isAI && this.audio) this.audio.playNope();
   }
 
+  // 点击目标列放币会超警戒线时，首次点击仅移动并给出轻量提示
+  notifySpaceWarning(col) {
+    this.nopeShake = 0.14;
+    if (!this.isAI && this.audio) this.audio.playMove();
+    const y = Math.min(PMB.GRID_ROWS - 1.2, Math.max(2.0, this.cols[col].length - 0.5));
+    this._spawnPopup(col + 0.5, y, '再点一次释放', '#f97316', 14);
+  }
+
   _insertTopRow(isAttack = false) {
     for (let c = 0; c < PMB.GRID_COLS; c++) {
       let type = this._pickRandomType(!isAttack);

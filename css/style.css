@@ -812,6 +812,21 @@ html, body {
   max-width: 100%;
   height: auto;
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* 桌面端默认隐藏窄屏专属顶栏与迷你实况条 */
+.mobile-game-bar,
+.mobile-mini-hud {
+  display: none;
+}
+
+.single-only-actions {
+  display: none;
+}
+
+.arena-wrapper.single-mode .single-only-actions {
+  display: flex;
 }
 
 /* Stage Toast (READY / GO / ROUND) */
@@ -1138,7 +1153,8 @@ html, body {
 
 /* Responsive */
 @media (max-width: 1100px) {
-  .arena-wrapper {
+  .arena-wrapper,
+  .arena-wrapper.single-mode {
     grid-template-columns: 1fr;
     max-width: 760px;
   }
@@ -1760,5 +1776,278 @@ input, textarea, select, .selectable-text {
   }
   .stage-toast-text {
     font-size: 38px;
+  }
+}
+
+/* =========================================================
+   窄屏 / 移动设备专属「一整屏游玩 + 顶部 Tab 切换信息 + 常驻暂停」布局
+   （<= 900px 进入对局时启用，桌面端 > 900px 保持双盘侧栏街机格局）
+   ========================================================= */
+@media (max-width: 900px) {
+  /* 进入对局后隐藏大厅顶栏与页脚，把整屏空间全部让给游戏 */
+  #app.in-game .topbar,
+  #app.in-game .oss-footer {
+    display: none;
+  }
+
+  #app.in-game #screenGame.screen.active {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 6px 8px 10px;
+    gap: 6px;
+  }
+
+  /* 顶部对局 Tab 导航与常驻暂停按钮 */
+  .mobile-game-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 5px 8px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(10px);
+    border: 2px solid var(--card-border);
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(96, 62, 115, 0.1);
+  }
+
+  .mobile-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .m-tab {
+    flex: 1;
+    border: 1.5px solid transparent;
+    background: transparent;
+    color: var(--text-sub);
+    padding: 6px 6px;
+    border-radius: 11px;
+    font-size: 12.5px;
+    font-weight: 900;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+
+  .m-tab.active {
+    background: linear-gradient(180deg, #fff5eb, #ffe4cc);
+    border-color: #fb923c;
+    color: #c2410c;
+    box-shadow: 0 2px 6px rgba(249, 115, 22, 0.18);
+  }
+
+  .mobile-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .m-icon-btn {
+    border: 1.5px solid #e2d4f0;
+    background: #fff;
+    border-radius: 10px;
+    width: 34px;
+    height: 32px;
+    font-size: 14px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .m-pause-btn {
+    border: 2px solid rgba(239, 68, 68, 0.55);
+    background: #fff5f5;
+    color: #dc2626;
+    border-radius: 10px;
+    padding: 5px 11px;
+    font-size: 12.5px;
+    font-weight: 900;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+
+  /* 窄屏迷你单行实况条 */
+  .mobile-mini-hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 4px 10px;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1.5px solid var(--card-border);
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  .m-hud-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .m-hud-score strong {
+    color: #c2410c;
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .m-hud-combo {
+    color: #ea580c;
+    background: #fff3e6;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11.5px;
+  }
+
+  .m-hud-time {
+    color: var(--text-sub);
+    font-variant-numeric: tabular-nums;
+    font-size: 11.5px;
+  }
+
+  .m-hud-rival {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .m-rival-tag {
+    font-size: 10.5px;
+    font-weight: 900;
+    color: #fff;
+    background: linear-gradient(90deg, #7c3aed, #ec4899);
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+
+  .m-rival-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 16px;
+    padding: 1px 3px;
+    background: #f5f3ff;
+    border: 1px solid #ddd6fe;
+    border-radius: 4px;
+  }
+
+  .m-rival-bars span {
+    width: 4px;
+    min-height: 2px;
+    border-radius: 1px;
+    background: #8b5cf6;
+    transition: height 0.12s;
+  }
+
+  .m-rival-bars span.high {
+    background: #ef4444;
+  }
+
+  .m-rival-score {
+    font-size: 11.5px;
+    color: #5b21b6;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .m-incoming-badge {
+    background: #fee2e2;
+    color: #dc2626;
+    border: 1px solid #fca5a5;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 900;
+  }
+
+  /* 窄屏对局容器按 Tab 精确切换显示区域，彻底避免棋盘与侧栏互相挤压 */
+  .arena-wrapper,
+  .arena-wrapper.single-mode {
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* 隐藏冗余的大标题横幅，省出垂直空间给棋盘 */
+  .arena-wrapper .match-banner {
+    display: none;
+  }
+
+  /* Tab = play 或 rival 时：仅展示主舞台（Canvas 全屏焦距显示），隐藏左右信息侧栏 */
+  .arena-wrapper[data-mobile-tab="play"] .p1-panel,
+  .arena-wrapper[data-mobile-tab="play"] .p2-panel,
+  .arena-wrapper[data-mobile-tab="rival"] .p1-panel,
+  .arena-wrapper[data-mobile-tab="rival"] .p2-panel {
+    display: none;
+  }
+
+  /* 查看对手棋盘时隐藏己方底部触控条，避免误触 */
+  .arena-wrapper[data-mobile-tab="rival"] .touch-controls {
+    display: none;
+  }
+
+  /* Tab = info 时：隐藏棋盘，完整展示 P1 / AI 角色与统计、图鉴与快捷操作 */
+  .arena-wrapper[data-mobile-tab="info"] .stage-center {
+    display: none;
+  }
+
+  .arena-wrapper[data-mobile-tab="info"] .p1-panel,
+  .arena-wrapper[data-mobile-tab="info"] .p2-panel {
+    display: flex;
+    width: 100%;
+  }
+
+  .arena-wrapper[data-mobile-tab="info"] .p2-panel.hidden {
+    display: none;
+  }
+
+  .stage-center {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .canvas-shell {
+    width: 100%;
+    padding: 5px;
+    border-radius: 16px;
+    border-width: 2px;
+  }
+
+  /* 核心一屏适配：动态限制 Canvas 最大高度，保证「顶栏 + 实况条 + 完整棋盘 + 小人 + 触控键」全在一整屏内 */
+  #gameCanvas {
+    width: auto !important;
+    height: auto !important;
+    max-width: 100%;
+    max-height: calc(100dvh - 154px);
+    margin: 0 auto;
+  }
+
+  .touch-controls {
+    max-width: 100%;
+    gap: 5px;
+  }
+
+  .touch-btn {
+    padding: 10px 4px;
+    min-height: 44px;
+    font-size: 12.5px;
+    border-radius: 12px;
   }
 }

@@ -43,10 +43,11 @@ window.PMB = window.PMB || {};
     DAS_DELAY: 0.135,    // 135ms before auto-slide
     ARR_RATE: 0.052,     // 52ms per column slide
 
-    // 云端交互状态
+    // 云端交互与窄屏视图状态
     lbCategory: 'overall',
     lastMatchPayload: null,
     settingsSyncTimer: null,
+    mobileTab: 'play',   // play | rival | info
 
     // Persistent profile
     save: {
@@ -287,11 +288,39 @@ window.PMB = window.PMB || {};
     }
   }
 
-  // --- SCREEN NAVIGATION ---
+  // --- SCREEN NAVIGATION & RESPONSIVE ARENA ---
+  function isCompactViewport() {
+    return window.innerWidth <= 900;
+  }
+
+  function setMobileTab(tab) {
+    const dual = (app.mode === 'vs' || app.mode === 'arcade');
+    const nextTab = (tab === 'rival' && !dual) ? 'play' : tab;
+    app.mobileTab = nextTab;
+    const arena = $('arenaWrapper');
+    if (arena) arena.dataset.mobileTab = nextTab;
+    document.querySelectorAll('#mobileGameTabs .m-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === nextTab);
+    });
+    syncViewportLayout();
+  }
+
+  function syncViewportLayout() {
+    if (!app.renderer) return;
+    const compact = isCompactViewport();
+    const focus = app.mobileTab === 'rival' ? 'p2' : 'p1';
+    app.renderer.setCompactView(compact, focus);
+  }
+
   function showScreen(name) {
-    $('screenMenu').classList.toggle('active', name === 'menu');
-    $('screenGame').classList.toggle('active', name === 'game');
-    $('btnPause').classList.toggle('hidden', name !== 'game');
+    const inGame = name === 'game';
+    $('screenMenu').classList.toggle('active', !inGame);
+    $('screenGame').classList.toggle('active', inGame);
+    $('btnPause').classList.toggle('hidden', !inGame);
+    $('app').classList.toggle('in-game', inGame);
+    if (inGame) {
+      setMobileTab('play');
+    }
   }
 
   function closeAllModals() {
@@ -328,6 +357,8 @@ window.PMB = window.PMB || {};
     app.renderer.setMode(dual);
     $('arenaWrapper').classList.toggle('single-mode', !dual);
     $('p2Panel').classList.toggle('hidden', !dual);
+    if ($('mTabRival')) $('mTabRival').classList.toggle('hidden', !dual);
+    if ($('mRivalMini')) $('mRivalMini').classList.toggle('hidden', !dual);
 
     showScreen('game');
     startRound();
@@ -686,35 +717,68 @@ window.PMB = window.PMB || {};
     if (matchKey(e.code, 'right') && app.heldDir === 1) app.heldDir = 0;
   });
 
+  // 鼠标/触屏点击棋盘列规则（对外暴露便于单元测试）：
+  // 1. 右键直接释放
+  // 2. 空手点击 -> 移动并吸取
+  // 3. 持币点击不同列且可继续吸取同面额（未满 10 枚） -> 移动并连吸
+  // 4. 持币且无法继续吸取：
+  //    - 空间足够（放完不超过警戒线 GRID_ROWS）：直接移动并判定释放成功
+  //    - 空间不够（放完会超警戒线）：首次点击仅移动到位并预警，再次点击同一列才释放
+  function handleBoardColumnClick(board, col, button = 0) {
+    if (!board || board.isDead) return 'ignored';
+    const wasSameCol = board.cursorCol === col;
+    board.setCursor(col);
+
+    if (button === 2) {
+      return board.throwCoins() ? 'thrown' : 'moved';
+    }
+
+    const colArr = board.cols[col];
+    const bottom = colArr.length > 0 ? colArr[colArr.length - 1] : null;
+
+    if (board.holding.length === 0) {
+      return board.grab() ? 'grabbed' : 'moved';
+    }
+
+    const canGrabMore = Boolean(
+      bottom &&
+      bottom.state === 'normal' &&
+      bottom.type === board.holding[0] &&
+      board.holding.length < 10
+    );
+
+    if (!wasSameCol && canGrabMore) {
+      return board.grab() ? 'grabbed' : 'moved';
+    }
+
+    if (!canGrabMore) {
+      const flyingToCol = board.projectiles
+        .filter(p => p.col === col)
+        .reduce((sum, p) => sum + p.types.length, 0);
+      const hasEnoughSpace = (colArr.length + flyingToCol + board.holding.length) <= PMB.GRID_ROWS;
+
+      if (hasEnoughSpace || wasSameCol) {
+        return board.throwCoins() ? 'thrown' : 'moved';
+      }
+      if (typeof board.notifySpaceWarning === 'function') {
+        board.notifySpaceWarning(col);
+      }
+      return 'moved_warn';
+    }
+
+    // 同列再次点击（即便底部刚好存在同面额）：直接释放
+    return board.throwCoins() ? 'thrown' : 'moved';
+  }
+  PMB.handleBoardColumnClick = handleBoardColumnClick;
+
   function setupPointerAndTouchControls() {
     const canvas = $('gameCanvas');
 
-    // Mouse / Tap directly on playfield columns:
-    // Move to column -> if holding same coin or empty, grab; click same column while holding -> throw!
     canvas.addEventListener('pointerdown', e => {
       if (app.state !== 'playing' || !app.p1Board) return;
       const col = app.renderer.hitTestP1Column(e.clientX, e.clientY);
       if (col < 0) return;
-
-      const b = app.p1Board;
-      const wasSameCol = b.cursorCol === col;
-      b.setCursor(col);
-
-      // Right-click always throws; left-click smartly grabs or throws!
-      if (e.button === 2) {
-        b.throwCoins();
-        return;
-      }
-
-      const colArr = b.cols[col];
-      const bottom = colArr.length > 0 ? colArr[colArr.length - 1] : null;
-      if (b.holding.length === 0) {
-        b.grab();
-      } else if (bottom && bottom.state === 'normal' && bottom.type === b.holding[0] && !wasSameCol) {
-        b.grab();
-      } else {
-        b.throwCoins();
-      }
+      handleBoardColumnClick(app.p1Board, col, e.button);
     });
 
     canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -779,15 +843,25 @@ window.PMB = window.PMB || {};
   }
 
   function syncHUD() {
-    $('matchTimer').textContent = formatTime(app.matchTime);
+    const timeStr = formatTime(app.matchTime);
+    $('matchTimer').textContent = timeStr;
+    if ($('mTimer')) $('mTimer').textContent = timeStr;
 
     const b1 = app.p1Board;
     if (b1) {
-      $('p1Score').textContent = b1.score.toLocaleString();
+      const s1 = b1.score.toLocaleString();
+      $('p1Score').textContent = s1;
       $('p1Combo').textContent = b1.combo > 0 ? `${b1.combo} 连` : '0';
       $('p1MaxCombo').textContent = b1.maxCombo;
       $('p1Level').textContent = b1.level;
       $('p1CharCard').classList.toggle('danger', b1.inDanger);
+
+      if ($('mP1Score')) $('mP1Score').textContent = s1;
+      if ($('mP1Combo')) $('mP1Combo').textContent = b1.combo > 0 ? `${b1.combo}连` : `LV.${b1.level}`;
+      if ($('mP1Incoming')) {
+        $('mP1Incoming').classList.toggle('hidden', b1.pendingAttack <= 0);
+        if (b1.pendingAttack > 0) $('mP1Incoming').textContent = `⚠️+${b1.pendingAttack}`;
+      }
 
       let expr = 'normal';
       let quote = b1.character.quotes.idle;
@@ -802,12 +876,28 @@ window.PMB = window.PMB || {};
 
     const b2 = app.p2Board;
     if (b2) {
-      $('p2Score').textContent = b2.score.toLocaleString();
+      const s2 = b2.score.toLocaleString();
+      $('p2Score').textContent = s2;
       $('p2Combo').textContent = b2.combo > 0 ? `${b2.combo} 连` : '0';
       $('p2MaxCombo').textContent = b2.maxCombo;
       $('p2Incoming').textContent = b2.pendingAttack;
       $('p2CharCard').classList.toggle('danger', b2.inDanger);
       if (app.ai) $('aiIntentText').textContent = app.ai.intentText;
+
+      if ($('mP2Score')) $('mP2Score').textContent = s2;
+      const barsEl = $('mRivalBars');
+      if (barsEl) {
+        if (barsEl.childElementCount !== PMB.GRID_COLS) {
+          barsEl.innerHTML = Array.from({ length: PMB.GRID_COLS }, () => '<span></span>').join('');
+        }
+        for (let c = 0; c < PMB.GRID_COLS; c++) {
+          const span = barsEl.children[c];
+          const h = b2.cols[c] ? b2.cols[c].length : 0;
+          const pct = Math.min(100, Math.round((h / PMB.GRID_ROWS) * 100));
+          span.style.height = `${Math.max(14, pct)}%`;
+          span.classList.toggle('high', h >= PMB.GRID_ROWS - 2);
+        }
+      }
 
       let expr2 = 'normal';
       let quote2 = b2.character.quotes.idle;
@@ -1042,16 +1132,35 @@ window.PMB = window.PMB || {};
       }
     });
 
-    $('btnMute').addEventListener('click', () => {
+    const handleToggleMute = () => {
       const m = app.audio.toggleMute();
-      $('btnMute').textContent = m ? '🔇' : '🔊';
+      const icon = m ? '🔇' : '🔊';
+      $('btnMute').textContent = icon;
+      if ($('btnMobileMute')) $('btnMobileMute').textContent = icon;
       if (!m && app.state === 'playing') app.audio.startBGM();
-    });
+    };
+    $('btnMute').addEventListener('click', handleToggleMute);
+    if ($('btnMobileMute')) $('btnMobileMute').addEventListener('click', handleToggleMute);
 
     $('btnPause').addEventListener('click', () => {
       app.audio.playClick();
       togglePause();
     });
+
+    // 窄屏对局顶部 Tab 切换与常驻暂停按钮
+    if ($('btnMobilePause')) {
+      $('btnMobilePause').addEventListener('click', () => {
+        app.audio.playClick();
+        togglePause();
+      });
+    }
+    document.querySelectorAll('#mobileGameTabs .m-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        app.audio.playClick();
+        setMobileTab(btn.dataset.tab);
+      });
+    });
+    window.addEventListener('resize', syncViewportLayout);
 
     // Pause Modal
     $('btnResume').addEventListener('click', () => { app.audio.playClick(); togglePause(); });
@@ -1069,15 +1178,19 @@ window.PMB = window.PMB || {};
       showScreen('menu');
     });
 
-    // Side Quick Actions
-    $('btnQuickRestart').addEventListener('click', () => { app.audio.playClick(); startNewSession(false); });
-    $('btnBackMenu').addEventListener('click', () => {
+    // Side Quick Actions（含单人模式信息面板里的快捷重开/返回）
+    const handleQuickRestart = () => { app.audio.playClick(); startNewSession(false); };
+    const handleBackMenu = () => {
       app.audio.playClick();
       app.audio.stopBGM();
       app.state = 'menu';
       closeAllModals();
       showScreen('menu');
-    });
+    };
+    $('btnQuickRestart').addEventListener('click', handleQuickRestart);
+    $('btnBackMenu').addEventListener('click', handleBackMenu);
+    if ($('btnP1QuickRestart')) $('btnP1QuickRestart').addEventListener('click', handleQuickRestart);
+    if ($('btnP1BackMenu')) $('btnP1BackMenu').addEventListener('click', handleBackMenu);
 
     // Result Modal
     $('btnPlayAgain').addEventListener('click', () => { app.audio.playClick(); startNewSession(false); });
