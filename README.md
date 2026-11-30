@@ -2,7 +2,7 @@
 
 一款纯前端单机版《零用钱大作战》休闲对战消除游戏，复刻经典 QQ 游戏大厅的畅快吸币、放币、连锁 Combo 手感，并采用 **100% 原创二次元 Q 版角色** 与 **Web Audio 原创街机音效/动态 BGM**（无版权风险，开箱即玩）。
 
-🎮 **在线畅玩地址**：[https://jacywang1128.github.io/](https://jacywang1128.github.io/)
+🎮 **在线畅玩地址**：[https://jacywang1128.github.io/CoinCombat/](https://jacywang1128.github.io/CoinCombat/)
 
 ## ✨ 游戏特色
 - **原汁原味的经典规则与手感**：
