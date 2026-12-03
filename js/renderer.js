@@ -78,6 +78,41 @@ PMB.Renderer = class Renderer {
   }
 
   /**
+   * 仅按水平坐标 clientX 映射到 P1 列索引（0..6），供触屏左右拖动在棋盘下方也能顺滑移位
+   */
+  clientXToP1Column(clientX) {
+    if (this.compactMode && this.focusBoard === 'p2') return -1;
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width) return -1;
+    const scaleX = this.logicalW / rect.width;
+    const lx = (clientX - rect.left) * scaleX;
+    const o = this.getBoardOrigin(0);
+    const col = Math.floor((lx - o.x) / this.cellSize);
+    return Math.max(0, Math.min(PMB.GRID_COLS - 1, col));
+  }
+
+  /**
+   * 按外层容器实际可用宽高，等比设置 Canvas 精确展示尺寸，确保触屏一屏内最大化铺满且不溢出产生滚动条
+   */
+  fitToContainer(maxW, maxH) {
+    if (!maxW || !maxH || !this.logicalW || !this.logicalH) return;
+    const ratio = this.logicalW / this.logicalH;
+    let w = maxW;
+    let h = w / ratio;
+    if (h > maxH) {
+      h = maxH;
+      w = h * ratio;
+    }
+    this.canvas.style.width = `${Math.floor(w)}px`;
+    this.canvas.style.height = `${Math.floor(h)}px`;
+  }
+
+  clearExplicitFit() {
+    this.canvas.style.width = '';
+    this.canvas.style.height = '';
+  }
+
+  /**
    * Maps a mouse/touch client coordinate to P1 column index (0..6) or -1
    */
   hitTestP1Column(clientX, clientY) {

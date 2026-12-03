@@ -815,9 +815,10 @@ html, body {
   touch-action: manipulation;
 }
 
-/* 桌面端默认隐藏窄屏专属顶栏与迷你实况条 */
+/* 桌面端默认隐藏窄屏专属顶栏、迷你实况条与触屏手势条 */
 .mobile-game-bar,
-.mobile-mini-hud {
+.mobile-mini-hud,
+.touch-gesture-bar {
   display: none;
 }
 
@@ -1783,7 +1784,7 @@ input, textarea, select, .selectable-text {
    窄屏 / 移动设备专属「一整屏游玩 + 顶部 Tab 切换信息 + 常驻暂停」布局
    （<= 900px 进入对局时启用，桌面端 > 900px 保持双盘侧栏街机格局）
    ========================================================= */
-@media (max-width: 900px) {
+@media (max-width: 900px), (pointer: coarse) {
   /* 进入对局后隐藏大厅顶栏与页脚，把整屏空间全部让给游戏 */
   #app.in-game .topbar,
   #app.in-game .oss-footer {
@@ -2032,8 +2033,8 @@ input, textarea, select, .selectable-text {
 
   /* 核心一屏适配：动态限制 Canvas 最大高度，保证「顶栏 + 实况条 + 完整棋盘 + 小人 + 触控键」全在一整屏内 */
   #gameCanvas {
-    width: auto !important;
-    height: auto !important;
+    width: auto;
+    height: auto;
     max-width: 100%;
     max-height: calc(100dvh - 154px);
     margin: 0 auto;
@@ -2050,4 +2051,186 @@ input, textarea, select, .selectable-text {
     font-size: 12.5px;
     border-radius: 12px;
   }
+}
+
+/* =========================================================
+   触屏游玩态：使用明确的 fixed 定位锁定一整屏（无滚动条、防下拉刷新）
+   说明：仅作用于 #screenGame.touch-locked-stage，不在 body 层锁高
+   ========================================================= */
+#screenGame.touch-locked-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: linear-gradient(155deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: max(6px, env(safe-area-inset-top, 6px)) 8px max(8px, env(safe-area-inset-bottom, 8px));
+  gap: 5px;
+}
+
+#screenGame.touch-locked-stage .mobile-game-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 5px 8px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border: 2px solid var(--card-border);
+  border-radius: 16px;
+  box-shadow: 0 4px 12px rgba(96, 62, 115, 0.1);
+}
+
+#screenGame.touch-locked-stage .arena-wrapper,
+#screenGame.touch-locked-stage .arena-wrapper.single-mode {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+}
+
+#screenGame.touch-locked-stage .stage-center {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  overflow: hidden;
+}
+
+#screenGame.touch-locked-stage .mobile-mini-hud {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 10px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid var(--card-border);
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+#screenGame.touch-locked-stage .match-banner,
+#screenGame.touch-locked-stage .p1-panel,
+#screenGame.touch-locked-stage .p2-panel {
+  display: none;
+}
+
+/* 棋盘舞台容器占满中间全部剩余高度，并禁止浏览器默认手势滚动 */
+#screenGame.touch-locked-stage .canvas-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  padding: 4px;
+  border-radius: 16px;
+  border-width: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+#screenGame.touch-locked-stage #gameCanvas {
+  max-width: 100%;
+  max-height: 100%;
+  touch-action: none;
+  margin: 0 auto;
+}
+
+/* 触屏锁屏游玩态：用精简手势条替代厚重 5 键区，最大化棋盘面积 */
+#screenGame.touch-locked-stage .touch-controls {
+  display: none;
+}
+
+#screenGame.touch-locked-stage .touch-gesture-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1.5px solid var(--card-border);
+  border-radius: 14px;
+}
+
+#screenGame.touch-locked-stage .arena-wrapper[data-mobile-tab="rival"] .touch-gesture-bar {
+  display: none;
+}
+
+.gesture-hint {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gesture-pull-btn {
+  flex: 0 0 auto;
+  min-height: 34px !important;
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+  border-radius: 10px !important;
+}
+
+/* 触屏「信息」Tab 允许页面自然查看详情（取消 fixed 锁屏，但保留顶部 Tab 与暂停条） */
+#app.touch-ui.in-game .topbar,
+#app.touch-ui.in-game .oss-footer {
+  display: none;
+}
+
+#app.touch-ui.in-game .mobile-game-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto 8px;
+  padding: 5px 8px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border: 2px solid var(--card-border);
+  border-radius: 16px;
+}
+
+#app.touch-ui.in-game .arena-wrapper[data-mobile-tab="info"] .stage-center {
+  display: none;
+}
+
+#app.touch-ui.in-game .arena-wrapper[data-mobile-tab="info"] .p1-panel,
+#app.touch-ui.in-game .arena-wrapper[data-mobile-tab="info"] .p2-panel {
+  display: flex;
+  width: 100%;
+}
+
+#app.touch-ui.in-game .arena-wrapper[data-mobile-tab="info"] .p2-panel.hidden {
+  display: none;
 }

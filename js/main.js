@@ -43,11 +43,12 @@ window.PMB = window.PMB || {};
     DAS_DELAY: 0.135,    // 135ms before auto-slide
     ARR_RATE: 0.052,     // 52ms per column slide
 
-    // 云端交互与窄屏视图状态
+    // 云端交互与窄屏/触屏视图状态
     lbCategory: 'overall',
     lastMatchPayload: null,
     settingsSyncTimer: null,
     mobileTab: 'play',   // play | rival | info
+    detectedTouch: false,
 
     // Persistent profile
     save: {
@@ -289,8 +290,15 @@ window.PMB = window.PMB || {};
   }
 
   // --- SCREEN NAVIGATION & RESPONSIVE ARENA ---
+  function isTouchEnvironment() {
+    if (app.detectedTouch) return true;
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const hasTouch = ('ontouchstart' in window) && (navigator.maxTouchPoints > 0);
+    return Boolean(coarse || hasTouch);
+  }
+
   function isCompactViewport() {
-    return window.innerWidth <= 900;
+    return window.innerWidth <= 900 || isTouchEnvironment();
   }
 
   function setMobileTab(tab) {
@@ -306,10 +314,37 @@ window.PMB = window.PMB || {};
   }
 
   function syncViewportLayout() {
-    if (!app.renderer) return;
     const compact = isCompactViewport();
+    const inGame = $('app') && $('app').classList.contains('in-game');
+    if ($('app')) {
+      $('app').classList.toggle('touch-ui', compact);
+    }
+
+    // 触屏或窄屏游玩/观战态：通过明确的 fixed 容器锁定一整屏（零滚动条、防下拉刷新）
+    const lockOneScreen = Boolean(inGame && compact && app.mobileTab !== 'info');
+    const screenGame = $('screenGame');
+    if (screenGame) {
+      screenGame.classList.toggle('touch-locked-stage', lockOneScreen);
+    }
+
+    if (!app.renderer) return;
     const focus = app.mobileTab === 'rival' ? 'p2' : 'p1';
     app.renderer.setCompactView(compact, focus);
+
+    if (lockOneScreen) {
+      // 同步并再经一帧校验，按 #canvasShell 真实剩余宽高精确等比贴合画布，确保首帧无留白无滚动条
+      const fitNow = () => {
+        const shell = $('canvasShell');
+        if (!shell || !screenGame.classList.contains('touch-locked-stage')) return;
+        const availW = Math.max(120, shell.clientWidth - 10);
+        const availH = Math.max(180, shell.clientHeight - 10);
+        app.renderer.fitToContainer(availW, availH);
+      };
+      fitNow();
+      requestAnimationFrame(fitNow);
+    } else {
+      app.renderer.clearExplicitFit();
+    }
   }
 
   function showScreen(name) {
@@ -320,6 +355,8 @@ window.PMB = window.PMB || {};
     $('app').classList.toggle('in-game', inGame);
     if (inGame) {
       setMobileTab('play');
+    } else {
+      syncViewportLayout();
     }
   }
 
@@ -354,13 +391,15 @@ window.PMB = window.PMB || {};
     }
 
     const dual = (app.mode === 'vs' || app.mode === 'arcade');
-    app.renderer.setMode(dual);
     $('arenaWrapper').classList.toggle('single-mode', !dual);
     $('p2Panel').classList.toggle('hidden', !dual);
     if ($('mTabRival')) $('mTabRival').classList.toggle('hidden', !dual);
     if ($('mRivalMini')) $('mRivalMini').classList.toggle('hidden', !dual);
 
+    // 先切换屏幕并同步触屏 compactMode，再设置 dualMode，避免首帧 714px 双盘撑宽移动端视口
     showScreen('game');
+    app.renderer.setMode(dual);
+    syncViewportLayout();
     startRound();
   }
 
@@ -771,24 +810,183 @@ window.PMB = window.PMB || {};
   }
   PMB.handleBoardColumnClick = handleBoardColumnClick;
 
+  // 触屏手势控制器（独立纯逻辑，便于单元测试）：
+  // - 左右拖动：实时将手指 X 坐标映射到列 0..6 移动人物（不误触单点）
+  // - 上滑：立即发射手里硬币（throwCoins）
+  // - 下滑：立即吸收当前列同面额硬币（grab）
+  // - 单点：微小位移直接抬手，完整复用 handleBoardColumnClick 规则
+  function createTouchGestureController(opts) {
+    const TAP_SLOP = 12;
+    const DRAG_X_THRESHOLD = 12;
+    const SWIPE_Y_THRESHOLD = 26;
+
+    let active = null;
+
+    function reset() {
+      active = null;
+    }
+
+    function onStart(pointerId, clientX, clientY) {
+      const board = opts.getBoard();
+      if (!board || board.isDead) return false;
+      active = {
+        pointerId,
+        startX: clientX,
+        startY: clientY,
+        anchorX: clientX,
+        anchorY: clientY,
+        lastCol: board.cursorCol,
+        draggingX: false,
+        usedGesture: false,
+        verticalLocked: false
+      };
+      return true;
+    }
+
+    function onMove(pointerId, clientX, clientY) {
+      if (!active || active.pointerId !== pointerId) return null;
+      const board = opts.getBoard();
+      if (!board || board.isDead) {
+        reset();
+        return null;
+      }
+
+      const totalDx = clientX - active.startX;
+      const totalDy = clientY - active.startY;
+      const dxFromAnchor = clientX - active.anchorX;
+      const dyFromAnchor = clientY - active.anchorY;
+
+      // 1. 先判断是否触发了明确的上下滑手势（上滑发射 / 下滑吸收）
+      if (!active.verticalLocked && Math.abs(dyFromAnchor) >= SWIPE_Y_THRESHOLD && Math.abs(dyFromAnchor) > Math.abs(dxFromAnchor) * 1.1) {
+        active.usedGesture = true;
+        active.verticalLocked = true;
+        active.anchorX = clientX;
+        active.anchorY = clientY;
+        if (dyFromAnchor < 0) {
+          return board.throwCoins() ? 'swipe_throw' : 'swipe_throw_empty';
+        }
+        return board.grab() ? 'swipe_grab' : 'swipe_grab_empty';
+      }
+
+      // 2. 判断左右拖动：横向位移达阈值后进入拖动移位，人物实时跟随手指所在列
+      if (!active.draggingX && Math.abs(totalDx) >= DRAG_X_THRESHOLD && Math.abs(totalDx) >= Math.abs(totalDy) * 0.9) {
+        active.draggingX = true;
+        active.usedGesture = true;
+      }
+
+      if (active.draggingX) {
+        const col = opts.clientXToCol(clientX);
+        if (col >= 0 && col !== board.cursorCol) {
+          board.setCursor(col);
+          active.lastCol = col;
+          // 切到新列后解除竖向锁并刷新锚点，支持「拖到新列顺势下滑连吸 / 上滑发射」一指连招
+          active.verticalLocked = false;
+          active.anchorX = clientX;
+          active.anchorY = clientY;
+          return 'drag_move';
+        }
+      }
+
+      return null;
+    }
+
+    function onEnd(pointerId, clientX, clientY) {
+      if (!active || active.pointerId !== pointerId) return null;
+      const state = active;
+      reset();
+
+      const board = opts.getBoard();
+      if (!board || board.isDead) return null;
+
+      const dist = Math.hypot(clientX - state.startX, clientY - state.startY);
+      // 未触发拖动/上下滑且位移在单点容差内 -> 保留完整单点操作规则
+      if (!state.usedGesture && dist < TAP_SLOP) {
+        const col = opts.hitTestTapCol(clientX, clientY);
+        if (col >= 0) {
+          return handleBoardColumnClick(board, col, 0);
+        }
+      }
+      return 'gesture_end';
+    }
+
+    return { onStart, onMove, onEnd, reset };
+  }
+  PMB.createTouchGestureController = createTouchGestureController;
+
   function setupPointerAndTouchControls() {
     const canvas = $('gameCanvas');
+    const shell = $('canvasShell');
 
-    canvas.addEventListener('pointerdown', e => {
-      if (app.state !== 'playing' || !app.p1Board) return;
-      const col = app.renderer.hitTestP1Column(e.clientX, e.clientY);
-      if (col < 0) return;
-      handleBoardColumnClick(app.p1Board, col, e.button);
+    const gesture = createTouchGestureController({
+      getBoard: () => (app.state === 'playing' ? app.p1Board : null),
+      clientXToCol: x => (app.renderer ? app.renderer.clientXToP1Column(x) : -1),
+      hitTestTapCol: (x, y) => (app.renderer ? app.renderer.hitTestP1Column(x, y) : -1)
     });
+
+    // 绑定在整个棋盘舞台壳层，触屏手指在棋盘边缘或小人下方拖动也能稳定响应
+    shell.addEventListener('pointerdown', e => {
+      if (app.state !== 'playing' || !app.p1Board) return;
+      if (app.renderer && app.renderer.compactMode && app.renderer.focusBoard === 'p2') return;
+
+      // 鼠标点击保持零延迟即刻响应原有单点规则
+      if (e.pointerType === 'mouse') {
+        const col = app.renderer.hitTestP1Column(e.clientX, e.clientY);
+        if (col >= 0) handleBoardColumnClick(app.p1Board, col, e.button);
+        return;
+      }
+
+      // 触屏 / 手写笔：自动标记触屏模式并交由手势状态机（单点 + 拖动移位 + 上滑发射 + 下滑吸收）
+      if (!app.detectedTouch) {
+        app.detectedTouch = true;
+        syncViewportLayout();
+      }
+      e.preventDefault();
+      if (shell.setPointerCapture) {
+        try { shell.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      gesture.onStart(e.pointerId, e.clientX, e.clientY);
+    });
+
+    shell.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse') return;
+      if (app.state !== 'playing') return;
+      e.preventDefault();
+      gesture.onMove(e.pointerId, e.clientX, e.clientY);
+    });
+
+    const finishTouch = e => {
+      if (e.pointerType === 'mouse') return;
+      if (shell.releasePointerCapture) {
+        try { shell.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      gesture.onEnd(e.pointerId, e.clientX, e.clientY);
+    };
+    shell.addEventListener('pointerup', finishTouch);
+    shell.addEventListener('pointercancel', () => gesture.reset());
+
+    // 额外拦截 iOS Safari 原生 touchmove 滚动与下拉刷新
+    shell.addEventListener('touchmove', e => {
+      if (app.state === 'playing' && app.mobileTab === 'play') {
+        e.preventDefault();
+      }
+    }, { passive: false });
 
     canvas.addEventListener('contextmenu', e => e.preventDefault());
 
-    // Bottom Touch Pad Buttons
+    // Bottom Touch Pad Buttons（非触屏窄屏或鼠标辅助按键）
     $('tcLeft').addEventListener('pointerdown', e => { e.preventDefault(); if (app.state === 'playing') app.p1Board.moveCursor(-1); });
     $('tcRight').addEventListener('pointerdown', e => { e.preventDefault(); if (app.state === 'playing') app.p1Board.moveCursor(1); });
     $('tcGrab').addEventListener('pointerdown', e => { e.preventDefault(); if (app.state === 'playing') app.p1Board.grab(); });
     $('tcThrow').addEventListener('pointerdown', e => { e.preventDefault(); if (app.state === 'playing') app.p1Board.throwCoins(); });
     $('tcPull').addEventListener('pointerdown', e => { e.preventDefault(); if (app.state === 'playing') app.p1Board.pullRowManual(); });
+
+    // 触屏精简条上的手动拉行按钮
+    if ($('tcGesturePull')) {
+      $('tcGesturePull').addEventListener('pointerdown', e => {
+        e.preventDefault();
+        if (app.state === 'playing' && app.p1Board) app.p1Board.pullRowManual();
+      });
+    }
   }
 
   // --- MAIN 60FPS GAME LOOP ---
@@ -1161,6 +1359,9 @@ window.PMB = window.PMB || {};
       });
     });
     window.addEventListener('resize', syncViewportLayout);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewportLayout);
+    }
 
     // Pause Modal
     $('btnResume').addEventListener('click', () => { app.audio.playClick(); togglePause(); });
@@ -1360,6 +1561,7 @@ window.PMB = window.PMB || {};
     updateKeyHintsUI();
     updateAutoMatchUI();
     updateModeVisibility();
+    syncViewportLayout();
     bindEvents();
     setupPointerAndTouchControls();
 

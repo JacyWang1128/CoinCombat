@@ -272,13 +272,19 @@
             </div>
           </div>
 
-          <!-- Touch / Mouse Quick Action Pad (Great for mobile & casual mouse play) -->
+          <!-- Touch / Mouse Quick Action Pad -->
           <div class="touch-controls" id="touchControls">
             <button class="touch-btn" id="tcLeft">◀ 左移</button>
             <button class="touch-btn grab" id="tcGrab">⬇ 吸取</button>
             <button class="touch-btn throw" id="tcThrow">⬆ 放出</button>
             <button class="touch-btn pull" id="tcPull">⏬ 拉行</button>
             <button class="touch-btn" id="tcRight">右移 ▶</button>
+          </div>
+
+          <!-- 触屏专属底部精简条：手势提示 + 一键手动拉行（把更多垂直空间留给棋盘） -->
+          <div class="touch-gesture-bar" id="touchGestureBar">
+            <span class="gesture-hint">↔ 拖动移位 · ↓ 吸币 · ↑ 发射 · 👆 单点</span>
+            <button type="button" class="touch-btn pull gesture-pull-btn" id="tcGesturePull">⏬ 拉下一行</button>
           </div>
         </section>
 
@@ -429,7 +435,7 @@
               <ul>
                 <li><b>QQ经典键位（默认）</b>：<code>← / →</code> 移动，<code>↓</code> 或 <code>A</code> 吸取，<code>↑</code> 或 <code>S</code> 放出，<code>Space</code> 或 <code>D</code> 手动拉行。</li>
                 <li><b>WASD键位</b>：可在设置切换为 <code>A / D</code> 移动，<code>S / J</code> 吸取，<code>W / K</code> 放出。</li>
-                <li><b>鼠标/触屏</b>：点击棋盘列自动移动并吸/放，底部也有快捷触控按钮。</li>
+                <li><b>鼠标/触屏</b>：点击棋盘列自动吸/放（空间不足时首点仅移动、再点释放）；触屏支持<b>左右拖动移位、下滑吸收、上滑发射</b>，一指连招更顺手！</li>
               </ul>
             </div>
           </div>
