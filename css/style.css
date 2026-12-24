@@ -938,7 +938,7 @@ html, body {
 }
 
 .modal-card.compact { max-width: 390px; text-align: center; }
-.modal-card.wide { max-width: 780px; }
+.modal-card.wide { max-width: 860px; }
 
 @keyframes modalIn {
   from { transform: scale(0.92) translateY(10px); opacity: 0; }
@@ -1585,22 +1585,50 @@ input, textarea, select, .selectable-text {
 }
 
 .lb-table {
-  min-width: 440px;
+  min-width: 560px;
 }
 
-/* 手机窄屏下隐藏次要的「常用角色」列，让排名/昵称/分数/连击一屏直显无需横拖 */
+/* 排行榜模式与难度徽章（无历史数据时以柔和灰色「—」正常占位） */
+.lb-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  background: #f3eafb;
+  color: #5b21b6;
+}
+.lb-tag.mode-endless { background: #e0f2fe; color: #0369a1; }
+.lb-tag.mode-vs { background: #ffedd5; color: #c2410c; }
+.lb-tag.mode-arcade { background: #fef3c7; color: #b45309; }
+.lb-tag.diff-easy { background: #dcfce7; color: #15803d; }
+.lb-tag.diff-normal { background: #e0f2fe; color: #0369a1; }
+.lb-tag.diff-hard { background: #ede9fe; color: #6d28d9; }
+.lb-tag.diff-master { background: #ffedd5; color: #c2410c; }
+.lb-tag.diff-hell { background: #ffe4e6; color: #be123c; }
+.lb-tag.empty {
+  background: transparent;
+  color: #a193b0;
+  padding: 2px 4px;
+}
+
+/* 手机窄屏下仅隐藏次要的「常用角色」列，保留排名/昵称/模式/难度/分数完整可读 */
 @media (max-width: 560px) {
   .lb-table {
-    min-width: 0;
-    font-size: 12.5px;
+    min-width: 460px;
+    font-size: 12px;
   }
   .lb-table th,
   .lb-table td {
-    padding: 8px 8px;
+    padding: 8px 6px;
   }
-  .lb-table th:nth-child(3),
-  .lb-table td:nth-child(3) {
+  .lb-table .lb-col-char {
     display: none;
+  }
+  .lb-tag {
+    font-size: 11px;
+    padding: 1px 6px;
   }
 }
 

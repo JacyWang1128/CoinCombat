@@ -70,9 +70,33 @@ window.PMB = window.PMB || {};
     }
   };
 
-  // 角色小徽章映射与基础转义
+  // 角色、模式与难度显示映射及基础转义
   const CHAR_EMOJI = { mikan: '🍊', lilu: '✨', sota: '🛹', luna: '🍰' };
   const CHAR_NAME_MAP = { mikan: '小橘', lilu: '莉露', sota: '苍太', luna: '露娜' };
+  const MODE_LABEL_MAP = { vs: '经典对战', arcade: '街机闯关', endless: '无尽挑战', practice: '自由练习' };
+  const DIFF_LABEL_MAP = { easy: '萌新', normal: '普通', hard: '高手', master: '大师', hell: '地狱' };
+
+  // 解析排行榜条目的模式与难度，兼容新旧云端 RPC 与历史缺失记录（无数据时返回「—」正常展示）
+  function resolveLeaderboardMeta(row, category = 'overall') {
+    const rawMode = row && row.mode ? String(row.mode).trim().toLowerCase() : '';
+    const rawDiff = row && row.difficulty ? String(row.difficulty).trim().toLowerCase() : '';
+
+    let modeKey = MODE_LABEL_MAP[rawMode] ? rawMode : '';
+    if (!modeKey) {
+      if (category === 'endless') modeKey = 'endless';
+      else if (category === 'arcade' || rawDiff === 'arcade') modeKey = 'arcade';
+      else if (category === 'wins' || rawDiff === 'vs') modeKey = 'vs';
+    }
+
+    const diffKey = DIFF_LABEL_MAP[rawDiff] ? rawDiff : '';
+    return {
+      modeKey,
+      modeText: modeKey ? MODE_LABEL_MAP[modeKey] : '—',
+      diffKey,
+      diffText: diffKey ? DIFF_LABEL_MAP[diffKey] : '—'
+    };
+  }
+  PMB.resolveLeaderboardMeta = resolveLeaderboardMeta;
 
   function escapeHtml(str) {
     return String(str == null ? '' : str)
@@ -1348,7 +1372,7 @@ window.PMB = window.PMB || {};
       const rows = await PMB.Cloud.getLeaderboard(category, 25);
       if (!rows.length) {
         statusEl.textContent = '榜单虚位以待，快去打一局抢占全服第一名！';
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8b7b99;padding:24px;">暂无上榜记录</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#8b7b99;padding:24px;">暂无上榜记录</td></tr>';
         return;
       }
 
@@ -1360,6 +1384,9 @@ window.PMB = window.PMB || {};
         const isMe = app.save.playerId && row.player_id === app.save.playerId;
         const charName = CHAR_NAME_MAP[row.character_id] || '小橘';
         const charEmoji = CHAR_EMOJI[row.character_id] || '🍊';
+        const meta = resolveLeaderboardMeta(row, category);
+        const modeTagCls = meta.modeKey ? `lb-tag mode-${meta.modeKey}` : 'lb-tag empty';
+        const diffTagCls = meta.diffKey ? `lb-tag diff-${meta.diffKey}` : 'lb-tag empty';
 
         let primaryVal = `${Number(row.score || 0).toLocaleString()}`;
         let secondaryVal = `${Number(row.max_combo || 0)} 连击`;
@@ -1378,7 +1405,9 @@ window.PMB = window.PMB || {};
           <tr class="${isMe ? 'is-me' : ''}">
             <td><span class="lb-rank-pill ${rankCls}">${rankLabel}</span></td>
             <td>${escapeHtml(row.nickname)}${isMe ? ' <small style="color:#ea580c;">(你)</small>' : ''}</td>
-            <td>${charEmoji} ${charName}</td>
+            <td><span class="${modeTagCls}">${escapeHtml(meta.modeText)}</span></td>
+            <td><span class="${diffTagCls}">${escapeHtml(meta.diffText)}</span></td>
+            <td class="lb-col-char">${charEmoji} ${charName}</td>
             <td><strong>${primaryVal}</strong></td>
             <td>${secondaryVal}</td>
           </tr>
