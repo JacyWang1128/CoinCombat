@@ -34,6 +34,7 @@
         <button class="pill-btn accent-pill" id="btnLeaderboard" title="查看全球排行榜">🏆 排行榜</button>
         <button class="pill-btn" id="btnCloudProfile" title="昵称与云端存档同步">☁️ 云存档</button>
         <button class="pill-btn" id="btnFeedback" title="提交建议或问题反馈">💬 反馈</button>
+        <button class="pill-btn" id="btnChangelog" title="查看版本更新日志">📋 更新日志</button>
         <button class="pill-btn" id="btnHowTo" title="玩法与道具说明">📖 玩法</button>
         <button class="pill-btn" id="btnSettings" title="按键与音效设置">⚙️ 设置</button>
         <button class="pill-btn icon-only" id="btnMute" title="静音 / 取消静音">🔊</button>
@@ -48,6 +49,11 @@
           <div class="hero-badge">✨ 经典手感还原 · 原创二次元Q版 · 全球云端排行</div>
           <h2 class="hero-title">零用钱大作战</h2>
           <p class="hero-desc">吸取同面额硬币、5合1/2合1 进阶连消，打出华丽 Combo 冲刺全服榜！</p>
+          <button type="button" class="version-pill" id="btnLobbyChangelog" title="查看版本更新内容">
+            <span class="ver-dot">NEW</span>
+            <span id="lobbyVersionText">v1.4.0</span>
+            <span>更新日志 ▸</span>
+          </button>
         </div>
 
         <!-- 玩家免登录云名片条 -->
@@ -560,6 +566,20 @@
           </div>
 
           <div class="cloud-feedback-box" id="cloudModalNotice">☁️ 你的最高分、最高连击、胜场与键位设置会自动合并到云端。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: 更新日志 -->
+    <div class="modal-backdrop hidden" id="modalChangelog">
+      <div class="modal-card wide">
+        <div class="modal-header">
+          <h3>📋 更新日志</h3>
+          <button class="close-x" data-close="modalChangelog">✕</button>
+        </div>
+        <div class="changelog-list" id="changelogList"></div>
+        <div class="modal-footer-right">
+          <button class="primary-btn" data-close="modalChangelog">知道了</button>
         </div>
       </div>
     </div>

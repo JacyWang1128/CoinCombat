@@ -389,6 +389,7 @@ window.PMB = window.PMB || {};
       'modalPause',
       'modalResult',
       'modalHowTo',
+      'modalChangelog',
       'modalSettings',
       'modalLeaderboard',
       'modalCloudProfile',
@@ -397,6 +398,37 @@ window.PMB = window.PMB || {};
       const el = $(id);
       if (el) el.classList.add('hidden');
     });
+  }
+
+  // 渲染版本更新日志弹窗内容
+  function renderChangelog() {
+    const verEl = $('lobbyVersionText');
+    if (verEl && PMB.APP_VERSION) verEl.textContent = PMB.APP_VERSION;
+
+    const listEl = $('changelogList');
+    if (!listEl || !Array.isArray(PMB.CHANGELOG)) return;
+
+    listEl.innerHTML = PMB.CHANGELOG.map(entry => {
+      const itemsHtml = (entry.items || []).map(item => `
+        <li>
+          <span class="cl-item-title">${escapeHtml(item.icon || '•')} <b>${escapeHtml(item.title)}</b></span>
+          <p class="cl-item-desc">${escapeHtml(item.desc)}</p>
+        </li>
+      `).join('');
+      return `
+        <article class="cl-entry${entry.latest ? ' latest' : ''}">
+          <div class="cl-entry-head">
+            <div class="cl-ver-group">
+              <span class="cl-ver">${escapeHtml(entry.version)}</span>
+              ${entry.latest ? '<span class="cl-latest-badge">最新</span>' : ''}
+              <strong class="cl-title">${escapeHtml(entry.title)}</strong>
+            </div>
+            <span class="cl-date">${escapeHtml(entry.date)}</span>
+          </div>
+          <ul class="cl-items">${itemsHtml}</ul>
+        </article>
+      `;
+    }).join('');
   }
 
   // --- MATCH SETUP ---
@@ -1042,6 +1074,15 @@ window.PMB = window.PMB || {};
       $('modalHowTo').classList.remove('hidden');
     });
 
+    const openChangelogModal = () => {
+      app.audio.playClick();
+      if (app.state === 'playing') togglePause();
+      renderChangelog();
+      $('modalChangelog').classList.remove('hidden');
+    };
+    if ($('btnChangelog')) $('btnChangelog').addEventListener('click', openChangelogModal);
+    if ($('btnLobbyChangelog')) $('btnLobbyChangelog').addEventListener('click', openChangelogModal);
+
     $('btnSettings').addEventListener('click', () => {
       app.audio.playClick();
       if (app.state === 'playing') togglePause();
@@ -1427,6 +1468,7 @@ window.PMB = window.PMB || {};
     app.renderer.enableShake = app.save.screenShake;
 
     renderCharacterGrid();
+    renderChangelog();
     updateLobbyStats();
     updateCloudProfileUI();
     updateKeyHintsUI();
