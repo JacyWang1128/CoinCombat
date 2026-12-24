@@ -154,7 +154,8 @@ PMB.AIPlayer = class AIPlayer {
           if (gathered >= def.need) break;
         }
 
-        if (gathered >= def.need) {
+        const addedCount = gathered - dest.count;
+        if (gathered >= def.need && dest.height + addedCount <= PMB.GRID_ROWS) {
           let score = 50;
           if (def.isOrb) score += 85;
           if (type === 500) score += 130;
@@ -229,7 +230,7 @@ PMB.AIPlayer = class AIPlayer {
       for (let c = 1; c < PMB.GRID_COLS; c++) {
         if (b.cols[c].length < b.cols[shortestCol].length) shortestCol = c;
       }
-      if (shortestCol !== tallest.col) {
+      if (shortestCol !== tallest.col && b.cols[shortestCol].length + tallest.count < PMB.GRID_ROWS) {
         candidates.push({
           score: 78,
           steps: [
@@ -265,7 +266,7 @@ PMB.AIPlayer = class AIPlayer {
       for (let c = 1; c < PMB.GRID_COLS; c++) {
         if (b.cols[c].length < b.cols[shortestCol].length) shortestCol = c;
       }
-      if (shortestCol !== tallest.col) {
+      if (shortestCol !== tallest.col && b.cols[shortestCol].length + tallest.count < PMB.GRID_ROWS) {
         return {
           intentText: '翻找上层隐藏硬币...',
           steps: [
@@ -289,12 +290,20 @@ PMB.AIPlayer = class AIPlayer {
     for (let c = 0; c < PMB.GRID_COLS; c++) {
       const col = b.cols[c];
       let sc = -col.length * 3;
+      let canMergeNow = false;
       if (col.length > 0 && col[col.length - 1].type === type) {
         sc += 60;
         const run = this._getBottomRun(c);
-        if (run && run.count + count >= PMB.COINS[type].need) sc += 90;
+        if (run && run.count + count >= PMB.COINS[type].need) {
+          sc += 90;
+          canMergeNow = true;
+        }
       }
-      if (col.length + count > PMB.GRID_ROWS) sc -= 120;
+      // 碰到死亡线即结束：超过 12 格或达到 12 格但不能立刻消除时严厉避让
+      const nextHeight = col.length + count;
+      if (nextHeight > PMB.GRID_ROWS || (nextHeight === PMB.GRID_ROWS && !canMergeNow)) {
+        sc -= 220;
+      }
       if (sc > bestScore) {
         bestScore = sc;
         bestCol = c;

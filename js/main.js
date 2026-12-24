@@ -756,213 +756,55 @@ window.PMB = window.PMB || {};
     if (matchKey(e.code, 'right') && app.heldDir === 1) app.heldDir = 0;
   });
 
-  // 鼠标/触屏点击棋盘列规则（对外暴露便于单元测试）：
-  // 1. 右键直接释放
-  // 2. 空手点击 -> 移动并吸取
-  // 3. 持币点击不同列且可继续吸取同面额（未满 10 枚） -> 移动并连吸
-  // 4. 持币且无法继续吸取：
-  //    - 空间足够（放完不超过警戒线 GRID_ROWS）：直接移动并判定释放成功
-  //    - 空间不够（放完会超警戒线）：首次点击仅移动到位并预警，再次点击同一列才释放
-  function handleBoardColumnClick(board, col, button = 0) {
-    if (!board || board.isDead) return 'ignored';
-    const wasSameCol = board.cursorCol === col;
+  // 简化统一的鼠标/触屏点击规则（对外暴露便于单元测试）：
+  // 1. 自动移动角色到点击所在列
+  // 2. 右键直接放出
+  // 3. 左键/触屏：点击该列硬币区域（gridRow < 当前列硬币数）为吸取；点击硬币下方空白区域（含空列与底部角色区）为放出
+  function handleBoardPointerAction(board, hit, button = 0) {
+    if (!board || board.isDead || !hit) return 'ignored';
+    const col = hit.col;
+    if (col < 0 || col >= PMB.GRID_COLS) return 'ignored';
+
     board.setCursor(col);
 
     if (button === 2) {
       return board.throwCoins() ? 'thrown' : 'moved';
     }
 
-    const colArr = board.cols[col];
-    const bottom = colArr.length > 0 ? colArr[colArr.length - 1] : null;
-
-    if (board.holding.length === 0) {
-      return board.grab() ? 'grabbed' : 'moved';
+    const colLen = board.cols[col].length;
+    if (hit.gridRow >= 0 && hit.gridRow < colLen) {
+      return board.grab() ? 'grabbed' : 'grab_failed';
     }
 
-    const canGrabMore = Boolean(
-      bottom &&
-      bottom.state === 'normal' &&
-      bottom.type === board.holding[0] &&
-      board.holding.length < 10
-    );
-
-    if (!wasSameCol && canGrabMore) {
-      return board.grab() ? 'grabbed' : 'moved';
-    }
-
-    if (!canGrabMore) {
-      const flyingToCol = board.projectiles
-        .filter(p => p.col === col)
-        .reduce((sum, p) => sum + p.types.length, 0);
-      const hasEnoughSpace = (colArr.length + flyingToCol + board.holding.length) <= PMB.GRID_ROWS;
-
-      if (hasEnoughSpace || wasSameCol) {
-        return board.throwCoins() ? 'thrown' : 'moved';
-      }
-      if (typeof board.notifySpaceWarning === 'function') {
-        board.notifySpaceWarning(col);
-      }
-      return 'moved_warn';
-    }
-
-    // 同列再次点击（即便底部刚好存在同面额）：直接释放
     return board.throwCoins() ? 'thrown' : 'moved';
   }
-  PMB.handleBoardColumnClick = handleBoardColumnClick;
-
-  // 触屏手势控制器（独立纯逻辑，便于单元测试）：
-  // - 左右拖动：实时将手指 X 坐标映射到列 0..6 移动人物（不误触单点）
-  // - 上滑：立即发射手里硬币（throwCoins）
-  // - 下滑：立即吸收当前列同面额硬币（grab）
-  // - 单点：微小位移直接抬手，完整复用 handleBoardColumnClick 规则
-  function createTouchGestureController(opts) {
-    const TAP_SLOP = 12;
-    const DRAG_X_THRESHOLD = 12;
-    const SWIPE_Y_THRESHOLD = 26;
-
-    let active = null;
-
-    function reset() {
-      active = null;
-    }
-
-    function onStart(pointerId, clientX, clientY) {
-      const board = opts.getBoard();
-      if (!board || board.isDead) return false;
-      active = {
-        pointerId,
-        startX: clientX,
-        startY: clientY,
-        anchorX: clientX,
-        anchorY: clientY,
-        lastCol: board.cursorCol,
-        draggingX: false,
-        usedGesture: false,
-        verticalLocked: false
-      };
-      return true;
-    }
-
-    function onMove(pointerId, clientX, clientY) {
-      if (!active || active.pointerId !== pointerId) return null;
-      const board = opts.getBoard();
-      if (!board || board.isDead) {
-        reset();
-        return null;
-      }
-
-      const totalDx = clientX - active.startX;
-      const totalDy = clientY - active.startY;
-      const dxFromAnchor = clientX - active.anchorX;
-      const dyFromAnchor = clientY - active.anchorY;
-
-      // 1. 先判断是否触发了明确的上下滑手势（上滑发射 / 下滑吸收）
-      if (!active.verticalLocked && Math.abs(dyFromAnchor) >= SWIPE_Y_THRESHOLD && Math.abs(dyFromAnchor) > Math.abs(dxFromAnchor) * 1.1) {
-        active.usedGesture = true;
-        active.verticalLocked = true;
-        active.anchorX = clientX;
-        active.anchorY = clientY;
-        if (dyFromAnchor < 0) {
-          return board.throwCoins() ? 'swipe_throw' : 'swipe_throw_empty';
-        }
-        return board.grab() ? 'swipe_grab' : 'swipe_grab_empty';
-      }
-
-      // 2. 判断左右拖动：横向位移达阈值后进入拖动移位，人物实时跟随手指所在列
-      if (!active.draggingX && Math.abs(totalDx) >= DRAG_X_THRESHOLD && Math.abs(totalDx) >= Math.abs(totalDy) * 0.9) {
-        active.draggingX = true;
-        active.usedGesture = true;
-      }
-
-      if (active.draggingX) {
-        const col = opts.clientXToCol(clientX);
-        if (col >= 0 && col !== board.cursorCol) {
-          board.setCursor(col);
-          active.lastCol = col;
-          // 切到新列后解除竖向锁并刷新锚点，支持「拖到新列顺势下滑连吸 / 上滑发射」一指连招
-          active.verticalLocked = false;
-          active.anchorX = clientX;
-          active.anchorY = clientY;
-          return 'drag_move';
-        }
-      }
-
-      return null;
-    }
-
-    function onEnd(pointerId, clientX, clientY) {
-      if (!active || active.pointerId !== pointerId) return null;
-      const state = active;
-      reset();
-
-      const board = opts.getBoard();
-      if (!board || board.isDead) return null;
-
-      const dist = Math.hypot(clientX - state.startX, clientY - state.startY);
-      // 未触发拖动/上下滑且位移在单点容差内 -> 保留完整单点操作规则
-      if (!state.usedGesture && dist < TAP_SLOP) {
-        const col = opts.hitTestTapCol(clientX, clientY);
-        if (col >= 0) {
-          return handleBoardColumnClick(board, col, 0);
-        }
-      }
-      return 'gesture_end';
-    }
-
-    return { onStart, onMove, onEnd, reset };
-  }
-  PMB.createTouchGestureController = createTouchGestureController;
+  PMB.handleBoardPointerAction = handleBoardPointerAction;
 
   function setupPointerAndTouchControls() {
     const canvas = $('gameCanvas');
     const shell = $('canvasShell');
 
-    const gesture = createTouchGestureController({
-      getBoard: () => (app.state === 'playing' ? app.p1Board : null),
-      clientXToCol: x => (app.renderer ? app.renderer.clientXToP1Column(x) : -1),
-      hitTestTapCol: (x, y) => (app.renderer ? app.renderer.hitTestP1Column(x, y) : -1)
-    });
-
-    // 绑定在整个棋盘舞台壳层，触屏手指在棋盘边缘或小人下方拖动也能稳定响应
+    // 统一零延迟点击交互：按下瞬间即响应（点硬币吸取 / 点硬币下方空白放出 / 自动移动）
     shell.addEventListener('pointerdown', e => {
       if (app.state !== 'playing' || !app.p1Board) return;
       if (app.renderer && app.renderer.compactMode && app.renderer.focusBoard === 'p2') return;
 
-      // 鼠标点击保持零延迟即刻响应原有单点规则
-      if (e.pointerType === 'mouse') {
-        const col = app.renderer.hitTestP1Column(e.clientX, e.clientY);
-        if (col >= 0) handleBoardColumnClick(app.p1Board, col, e.button);
-        return;
+      // 先按当前画布坐标完成命中检测，避免首次触屏切入锁屏布局后坐标偏移
+      const hit = app.renderer ? app.renderer.hitTestP1Point(e.clientX, e.clientY) : null;
+
+      if (e.pointerType !== 'mouse') {
+        if (!app.detectedTouch) {
+          app.detectedTouch = true;
+          syncViewportLayout();
+        }
+        e.preventDefault();
       }
 
-      // 触屏 / 手写笔：自动标记触屏模式并交由手势状态机（单点 + 拖动移位 + 上滑发射 + 下滑吸收）
-      if (!app.detectedTouch) {
-        app.detectedTouch = true;
-        syncViewportLayout();
+      if (hit) {
+        const btn = e.pointerType === 'mouse' ? e.button : 0;
+        handleBoardPointerAction(app.p1Board, hit, btn);
       }
-      e.preventDefault();
-      if (shell.setPointerCapture) {
-        try { shell.setPointerCapture(e.pointerId); } catch (_) {}
-      }
-      gesture.onStart(e.pointerId, e.clientX, e.clientY);
     });
-
-    shell.addEventListener('pointermove', e => {
-      if (e.pointerType === 'mouse') return;
-      if (app.state !== 'playing') return;
-      e.preventDefault();
-      gesture.onMove(e.pointerId, e.clientX, e.clientY);
-    });
-
-    const finishTouch = e => {
-      if (e.pointerType === 'mouse') return;
-      if (shell.releasePointerCapture) {
-        try { shell.releasePointerCapture(e.pointerId); } catch (_) {}
-      }
-      gesture.onEnd(e.pointerId, e.clientX, e.clientY);
-    };
-    shell.addEventListener('pointerup', finishTouch);
-    shell.addEventListener('pointercancel', () => gesture.reset());
 
     // 额外拦截 iOS Safari 原生 touchmove 滚动与下拉刷新
     shell.addEventListener('touchmove', e => {

@@ -52,21 +52,23 @@ PMB.Board = class Board {
     this.attackDelayTimer = 0;
     this.freezeTimer = 0; // opponent FZ orb or self freeze in endless
 
-    // Danger & KO
+    // 危险预警与死亡状态（碰到死亡线即结束，无宽限倒计时）
     this.inDanger = false;
     this.overflowTimer = 0;
-    this.overflowLimit = 1.55;
+    this.overflowLimit = 0;
     this.isDead = false;
 
-    // Juice / FX
+    // 动效与 Combo 提示状态（弹出后 0.75s 开始淡出消失，不长期遮挡硬币）
     this.actionBounce = 0;
     this.nopeShake = 0;
     this.boardShake = 0;
     this.celebrateTimer = 0;
+    this.comboBannerTimer = 0;
+    this.comboBannerMax = PMB.COMBO_TOTAL_SEC || 1.05;
     this.mergeSeq = 1;
     this.particles = [];
     this.popups = [];
-    this.cutin = null; // { text, sub, timer, maxTimer, color }
+    this.cutin = null; // { text, sub, timer, maxTimer, holdSec, fadeSec, color }
 
     // Seed initial 5 rows without accidental pre-existing matches
     this._seedInitialRows(5);
@@ -221,6 +223,8 @@ PMB.Board = class Board {
     this.dropTimer = 0;
     this.score += 50;
     if (!this.isAI && this.audio) this.audio.playPullRow();
+    // 拉下新行后若触碰死亡线则立即结束
+    this._checkDeathLine();
     return true;
   }
 
@@ -269,52 +273,61 @@ PMB.Board = class Board {
       if (!this.isAI && this.audio) this.audio.playAttack();
       this._spawnPopup(3.5, 2.2, '⚠️ 受到加层攻击!', '#ef4444', 18);
     }
-    // 仅当开启「刷新自动判消」开关时，才在刷新新行后自动执行消除判断
+    // 仅当开启「刷新自动判消」开关时，才在刷新新行后以新插入的顶行硬币为起点执行消除判断
     if (this.autoMatchOnRefresh) {
-      this._checkMatches(null);
+      const topRowSeeds = [];
+      for (let c = 0; c < PMB.GRID_COLS; c++) {
+        if (this.cols[c].length > 0) topRowSeeds.push([c, 0]);
+      }
+      this._checkMatches(null, topRowSeeds);
     }
   }
 
   // --- MATCH & CHAIN ENGINE ---
-  _checkMatches(priorityCol = null) {
+  // 精准消币检测：仅以 seedCells（打出去落地的硬币，或上一轮消除后受影响的硬币）为起点检测连通块，不扫描全盘无关硬币
+  _checkMatches(priorityCol = null, seedCells = null) {
+    if (!Array.isArray(seedCells) || seedCells.length === 0) return false;
+
     const visited = Array.from({ length: PMB.GRID_COLS }, (_, c) =>
       new Array(this.cols[c].length).fill(false)
     );
     const groups = [];
 
-    for (let c = 0; c < PMB.GRID_COLS; c++) {
-      for (let r = 0; r < this.cols[c].length; r++) {
-        if (visited[c][r]) continue;
-        const cell = this.cols[c][r];
-        if (!cell || cell.state !== 'normal') continue;
+    for (const seed of seedCells) {
+      if (!seed) continue;
+      const [c, r] = seed;
+      if (c < 0 || c >= PMB.GRID_COLS) continue;
+      if (r < 0 || r >= this.cols[c].length) continue;
+      if (visited[c][r]) continue;
+      const cell = this.cols[c][r];
+      if (!cell || cell.state !== 'normal') continue;
 
-        const targetType = cell.type;
-        const queue = [[c, r]];
-        const comp = [];
-        visited[c][r] = true;
+      const targetType = cell.type;
+      const queue = [[c, r]];
+      const comp = [];
+      visited[c][r] = true;
 
-        while (queue.length > 0) {
-          const [cc, rr] = queue.shift();
-          comp.push([cc, rr]);
-          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-          for (const [dc, dr] of dirs) {
-            const nc = cc + dc;
-            const nr = rr + dr;
-            if (nc < 0 || nc >= PMB.GRID_COLS) continue;
-            if (nr < 0 || nr >= this.cols[nc].length) continue;
-            if (visited[nc][nr]) continue;
-            const ncell = this.cols[nc][nr];
-            if (ncell && ncell.state === 'normal' && ncell.type === targetType) {
-              visited[nc][nr] = true;
-              queue.push([nc, nr]);
-            }
+      while (queue.length > 0) {
+        const [cc, rr] = queue.shift();
+        comp.push([cc, rr]);
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (const [dc, dr] of dirs) {
+          const nc = cc + dc;
+          const nr = rr + dr;
+          if (nc < 0 || nc >= PMB.GRID_COLS) continue;
+          if (nr < 0 || nr >= this.cols[nc].length) continue;
+          if (visited[nc][nr]) continue;
+          const ncell = this.cols[nc][nr];
+          if (ncell && ncell.state === 'normal' && ncell.type === targetType) {
+            visited[nc][nr] = true;
+            queue.push([nc, nr]);
           }
         }
+      }
 
-        const def = PMB.COINS[targetType];
-        if (comp.length >= def.need) {
-          groups.push({ type: targetType, cells: comp });
-        }
+      const def = PMB.COINS[targetType];
+      if (comp.length >= def.need) {
+        groups.push({ type: targetType, cells: comp });
       }
     }
 
@@ -350,6 +363,15 @@ PMB.Board = class Board {
   }
 
   _resolveMergeGroup(gid) {
+    // 消除前记录盘面每个硬币的原始行号，用于精确识别消除后发生位移或面额变化的受影响硬币
+    const prevRowByUid = new Map();
+    for (let c = 0; c < PMB.GRID_COLS; c++) {
+      for (let r = 0; r < this.cols[c].length; r++) {
+        prevRowByUid.set(this.cols[c][r].uid, r);
+      }
+    }
+    const mutatedUids = new Set();
+
     // Collect all cells belonging to this group
     const members = [];
     let anchorCell = null;
@@ -376,6 +398,10 @@ PMB.Board = class Board {
     this.combo += 1;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     this.comboWindow = 2.35; // Generous active-chain window for classic QQ combo flow!
+    if (this.combo >= 2) {
+      // 触发 Combo 弹出提示，弹出后 0.75s 开始淡出消失
+      this.comboBannerTimer = this.comboBannerMax;
+    }
     this.celebrateTimer = Math.max(this.celebrateTimer, this.combo >= 2 ? 1.1 : 0.45);
 
     const cx = anchorPos ? anchorPos.c + 0.5 : members[0].c + 0.5;
@@ -427,6 +453,7 @@ PMB.Board = class Board {
                 cl.type = nextTier;
                 cl.scale = 1.4;
                 cl.flash = 1.0;
+                mutatedUids.add(cl.uid);
                 upgraded++;
               } else {
                 burst500.add(cl.uid);
@@ -467,6 +494,7 @@ PMB.Board = class Board {
           anchorCell.mergeTimer = 0;
           anchorCell.scale = 1.42;
           anchorCell.flash = 1.0;
+          mutatedUids.add(anchorCell.uid);
         } else {
           toRemove.add(m.cell.uid);
         }
@@ -516,8 +544,18 @@ PMB.Board = class Board {
       this._dispatchAttack(finalAttack, cx, cy);
     }
 
-    // Immediately check for cascading chains!
-    this._checkMatches(anchorPos ? anchorPos.c : null);
+    // 仅对本次消除中受影响的硬币（发生向上位移或面额升级）进行二次消除判断，以此类推
+    const affectedSeeds = [];
+    for (let c = 0; c < PMB.GRID_COLS; c++) {
+      for (let r = 0; r < this.cols[c].length; r++) {
+        const cell = this.cols[c][r];
+        if (cell.state !== 'normal') continue;
+        if (mutatedUids.has(cell.uid) || prevRowByUid.get(cell.uid) !== r) {
+          affectedSeeds.push([c, r]);
+        }
+      }
+    }
+    this._checkMatches(anchorPos ? anchorPos.c : null, affectedSeeds);
   }
 
   _findOrbTargetType(members) {
@@ -595,11 +633,59 @@ PMB.Board = class Board {
       if (!clash) break;
       py -= 0.75;
     }
-    this.popups.push({ x, y: Math.max(1.0, py), text, color, size, life: 1.05, maxLife: 1.05 });
+    const holdSec = PMB.COMBO_HOLD_SEC || 0.75;
+    const fadeSec = PMB.COMBO_FADE_SEC || 0.30;
+    const totalSec = holdSec + fadeSec;
+    this.popups.push({
+      x,
+      y: Math.max(1.0, py),
+      text,
+      color,
+      size,
+      holdSec,
+      fadeSec,
+      life: totalSec,
+      maxLife: totalSec
+    });
   }
 
   _triggerCutin(text, sub, color) {
-    this.cutin = { text, sub, color, timer: 1.4, maxTimer: 1.4 };
+    // 弹出后保持 0.75s，随后开始平滑淡出消失，避免遮挡棋盘硬币
+    const holdSec = PMB.COMBO_HOLD_SEC || 0.75;
+    const fadeSec = PMB.COMBO_FADE_SEC || 0.30;
+    const totalSec = holdSec + fadeSec;
+    this.cutin = { text, sub, color, holdSec, fadeSec, timer: totalSec, maxTimer: totalSec };
+  }
+
+  // 死亡线判定：任意列触碰死亡线（列高 >= GRID_ROWS）即刻结束，不给宽限时间、不超出死亡线
+  // 例外：刚好落在第 12 格（=== GRID_ROWS）且该列当下已触发消除动画时，允许该次消除结算；若超过 12 格或无消除则立即结束
+  _checkDeathLine() {
+    if (this.isDead) return true;
+    for (let c = 0; c < PMB.GRID_COLS; c++) {
+      const col = this.cols[c];
+      if (col.length < PMB.GRID_ROWS) continue;
+      const colMerging = col.some(cell => cell.state === 'merging');
+      if (col.length > PMB.GRID_ROWS || !colMerging) {
+        this._triggerDeath();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  _triggerDeath() {
+    if (this.isDead) return;
+    this.isDead = true;
+    this.inDanger = true;
+    this.overflowTimer = 0;
+    // 死亡瞬间对齐硬币视觉位置到逻辑格，防止定格画面悬空在上一行
+    for (let c = 0; c < PMB.GRID_COLS; c++) {
+      const col = this.cols[c];
+      for (let r = 0; r < col.length; r++) {
+        col[r].visualRow = r;
+      }
+    }
+    if (this.callbacks.onGameOver) this.callbacks.onGameOver(this);
   }
 
   hasActiveMerges() {
@@ -645,6 +731,7 @@ PMB.Board = class Board {
     if (this.nopeShake > 0) this.nopeShake = Math.max(0, this.nopeShake - dt);
     if (this.boardShake > 0) this.boardShake = Math.max(0, this.boardShake - dt);
     if (this.celebrateTimer > 0) this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
+    if (this.comboBannerTimer > 0) this.comboBannerTimer = Math.max(0, this.comboBannerTimer - dt);
     if (this.freezeTimer > 0) this.freezeTimer = Math.max(0, this.freezeTimer - dt);
     if (this.rowShiftOffset < 0) {
       this.rowShiftOffset = Math.min(0, this.rowShiftOffset + dt * 9);
@@ -656,16 +743,19 @@ PMB.Board = class Board {
       p.targetRow = this.cols[p.col].length;
       p.y -= p.speed * dt;
       if (p.y <= p.targetRow) {
-        // Snap coins onto bottom of column!
+        // 将打出去的硬币落位到目标列底，并仅以这批打出去的硬币作为消币检测起点
+        const landedSeeds = [];
         for (let k = 0; k < p.types.length; k++) {
           const r = this.cols[p.col].length;
           const cell = this._makeCell(p.types[k], r);
           cell.scale = 1.18;
           this.cols[p.col].push(cell);
+          landedSeeds.push([p.col, r]);
         }
         this.projectiles.splice(i, 1);
         if (!this.isAI && this.audio) this.audio.playLand();
-        this._checkMatches(p.col);
+        this._checkMatches(p.col, landedSeeds);
+        if (this._checkDeathLine()) return;
       }
     }
 
@@ -690,6 +780,7 @@ PMB.Board = class Board {
 
     for (const gid of finishedGroups) {
       this._resolveMergeGroup(gid);
+      if (this._checkDeathLine()) return;
     }
 
     // Update Combo Grace Window
@@ -699,6 +790,7 @@ PMB.Board = class Board {
       if (this.comboWindow <= 0) {
         this.combo = 0;
         this.comboWindow = 0;
+        this.comboBannerTimer = 0;
       }
     }
 
@@ -710,6 +802,7 @@ PMB.Board = class Board {
       if (this.dropTimer >= this.dropInterval) {
         this.dropTimer = 0;
         this._insertTopRow(false);
+        if (this._checkDeathLine()) return;
       }
     }
 
@@ -720,24 +813,17 @@ PMB.Board = class Board {
         const dropNow = Math.min(this.pendingAttack, 2);
         for (let k = 0; k < dropNow; k++) {
           this._insertTopRow(true);
+          this.pendingAttack = Math.max(0, this.pendingAttack - 1);
+          if (this._checkDeathLine()) return;
         }
-        this.pendingAttack -= dropNow;
         this.attackDelayTimer = this.pendingAttack > 0 ? 1.1 : 0;
       }
     }
 
-    // Danger & Overflow Grace Timer
+    // 危险状态预警与死亡线最终检查（碰到死亡线即结束）
     const maxH = this.getMaxHeight();
     this.inDanger = maxH >= PMB.GRID_ROWS - 2;
-    if (maxH > PMB.GRID_ROWS && !merging && this.projectiles.length === 0) {
-      this.overflowTimer += dt;
-      if (this.overflowTimer >= this.overflowLimit) {
-        this.isDead = true;
-        if (this.callbacks.onGameOver) this.callbacks.onGameOver(this);
-      }
-    } else {
-      this.overflowTimer = Math.max(0, this.overflowTimer - dt * 1.5);
-    }
+    if (this._checkDeathLine()) return;
 
     // Update Particles
     for (let i = this.particles.length - 1; i >= 0; i--) {

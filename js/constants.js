@@ -6,7 +6,12 @@
 window.PMB = window.PMB || {};
 
 PMB.GRID_COLS = 7;
-PMB.GRID_ROWS = 12; // 0..11 visible; >=12 triggers overflow grace
+PMB.GRID_ROWS = 12; // 0..10 为安全区，落入第12格（列高 >= 12）即碰到死亡线结束
+
+// Combo / 提示横幅动效时间：弹出后保持 0.75s，随后用 0.30s 平滑淡出消失
+PMB.COMBO_HOLD_SEC = 0.75;
+PMB.COMBO_FADE_SEC = 0.30;
+PMB.COMBO_TOTAL_SEC = PMB.COMBO_HOLD_SEC + PMB.COMBO_FADE_SEC;
 
 // Classic QQ 零用钱大作战 6 Coin Denominations + 3 Special Orbs
 PMB.COINS = {
